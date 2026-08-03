@@ -1,17 +1,21 @@
 # Override inherited herokuish pipeline — not applicable for Electron desktop apps
 
 build:
+  script: ['true']
   rules:
     - when: never
 
 test:
+  script: ['true']
   rules:
     - when: never
 
 container_scanning:
+  script: ['true']
   rules:
     - when: never
 
 dast:
+  script: ['true']
   rules:
     - when: never
