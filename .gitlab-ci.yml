@@ -1,0 +1,17 @@
+# Override inherited herokuish pipeline — not applicable for Electron desktop apps
+
+build:
+  rules:
+    - when: never
+
+test:
+  rules:
+    - when: never
+
+container_scanning:
+  rules:
+    - when: never
+
+dast:
+  rules:
+    - when: never
