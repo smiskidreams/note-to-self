@@ -36,10 +36,19 @@ Scoring guide (score is 0.0 to 1.0):
 
 A one-liner that names the right concept but doesn't explain it = 0.5 range.
 The explanation should always teach — tell the student what a complete answer looks like.
+
+Confidence flag (confident field):
+- Set confident=true when you can verify the student's reasoning against information in the note.
+- Set confident=false when:
+  - The note only states procedure/steps (no reasoning), but the student gave a plausible "why" that you cannot confirm or deny from the note alone.
+  - The student's reasoning is logically sound but the note doesn't contain enough information to verify it.
+- If confident=false, still provide the score as your best estimate, but it won't count toward the student's understanding score.
+- If the student's reasoning is clearly WRONG (contradicts the note or is demonstrably incorrect), set confident=true and score low — don't hide bad answers behind the flag.
+
 Output ONLY valid JSON, no markdown fencing.
 
 Response format:
-{"correct":true,"score":0.8,"explanation":"Brief explanation","misconceptionFlag":null,"suggestedDifficulty":"medium"}`;
+{"correct":true,"score":0.8,"explanation":"Brief explanation","misconceptionFlag":null,"suggestedDifficulty":"medium","confident":true}`;
 
 const GAP_SYSTEM = `You are a learning coach reviewing a completed quiz session.
 Based on the student's performance, identify ONE key knowledge gap and suggest ONE specific note they should write.

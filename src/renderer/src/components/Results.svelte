@@ -11,9 +11,11 @@
     onDone: () => void
   } = $props()
 
-  let correctCount = $derived(results.filter((r) => r.wasCorrect).length)
+  let scoredResults = $derived(results.filter((r) => r.confident))
+  let unscoredCount = $derived(results.filter((r) => !r.confident).length)
+  let correctCount = $derived(scoredResults.filter((r) => r.wasCorrect).length)
   let totalScore = $derived(
-    results.reduce((sum, r) => {
+    scoredResults.reduce((sum, r) => {
       if (!r.wasCorrect) return sum
       if (r.difficulty === 'easy') return sum + 1
       if (r.difficulty === 'medium') return sum + 2
@@ -27,13 +29,19 @@
 
   <div class="score-summary">
     <div class="stat">
-      <span class="value">{correctCount}/{results.length}</span>
+      <span class="value">{correctCount}/{scoredResults.length}</span>
       <span class="label">Correct</span>
     </div>
     <div class="stat">
       <span class="value">{totalScore}</span>
       <span class="label">Points</span>
     </div>
+    {#if unscoredCount > 0}
+      <div class="stat unscored-stat">
+        <span class="value">{unscoredCount}</span>
+        <span class="label">Unscored</span>
+      </div>
+    {/if}
   </div>
 
   <div class="gap-insight">
@@ -50,8 +58,8 @@
   <div class="question-recap">
     <h3>Recap</h3>
     {#each results as result, i}
-      <div class="recap-item" class:correct={result.wasCorrect} class:incorrect={!result.wasCorrect}>
-        <span class="recap-icon">{result.wasCorrect ? '✓' : '✗'}</span>
+      <div class="recap-item" class:correct={result.wasCorrect && result.confident} class:incorrect={!result.wasCorrect && result.confident} class:unscored={!result.confident}>
+        <span class="recap-icon">{#if !result.confident}?{:else}{result.wasCorrect ? '✓' : '✗'}{/if}</span>
         <span class="recap-text">{result.questionText}</span>
       </div>
     {/each}
@@ -155,6 +163,14 @@
 
   .recap-item.incorrect .recap-icon {
     color: #dc2626;
+  }
+
+  .recap-item.unscored .recap-icon {
+    color: #6d28d9;
+  }
+
+  .unscored-stat .value {
+    color: #6d28d9;
   }
 
   .recap-text {
