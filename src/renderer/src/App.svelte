@@ -67,10 +67,7 @@
 
   async function handleGraphStartQuiz(notePath: string) {
     try {
-      const config = await api.getConfig()
-      if (!config?.vaultPath) return
-
-      const sessionData = await api.startSession()
+      const sessionData = await api.startSession(notePath)
       session = sessionData
       view = 'quiz'
     } catch (e) {
@@ -173,5 +170,16 @@
 
   .loading p {
     color: #666;
+  }
+
+  @media (max-width: 720px) {
+    main {
+      max-width: 100%;
+      padding: 1.5rem 1rem;
+    }
+    main.with-sidebar {
+      max-width: none;
+      padding: 1.5rem 1rem;
+    }
   }
 </style>
