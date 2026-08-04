@@ -37,8 +37,13 @@
 
     const elements: cytoscape.ElementDefinition[] = []
 
+    const POSITIONS_KEY = 'note-to-self:graph-positions'
+    const savedRaw = localStorage.getItem(POSITIONS_KEY)
+    const savedPositions: Record<string, { x: number; y: number }> | null =
+      savedRaw ? JSON.parse(savedRaw) : null
+
     for (const node of data.nodes) {
-      elements.push({
+      const el: any = {
         data: {
           id: node.id,
           label: node.title,
@@ -46,7 +51,11 @@
           timesShown: node.timesShown,
           lastSeen: node.lastSeen,
         },
-      })
+      }
+      if (savedPositions?.[node.id]) {
+        el.position = savedPositions[node.id]
+      }
+      elements.push(el)
     }
 
     for (const edge of data.edges) {
@@ -60,6 +69,9 @@
         },
       })
     }
+
+    const nodeIds = data.nodes.map(n => n.id)
+    const allHavePositions = savedPositions && nodeIds.every(id => savedPositions[id])
 
     cy = cytoscape({
       container,
@@ -114,14 +126,18 @@
           } as any,
         },
       ],
-      layout: {
-        name: 'cose',
-        animate: true,
-        animationDuration: 500,
-        nodeRepulsion: () => 8000,
-        idealEdgeLength: () => 120,
-        gravity: 0.3,
-      } as any,
+      layout: allHavePositions
+        ? { name: 'preset' }
+        : {
+            name: 'cose',
+            animate: true,
+            animationDuration: 500,
+            nodeRepulsion: () => 25000,
+            idealEdgeLength: () => 200,
+            gravity: 0.15,
+            padding: 50,
+            nodeDimensionsIncludeLabels: true,
+          } as any,
       minZoom: 0.3,
       maxZoom: 3,
     })
@@ -151,7 +167,20 @@
       }
     })
 
+    cy.on('dragfree', 'node', () => savePositions(POSITIONS_KEY))
+    cy.on('layoutstop', () => savePositions(POSITIONS_KEY))
+
     loading = false
+  }
+
+  function savePositions(key: string) {
+    if (!cy) return
+    const positions: Record<string, { x: number; y: number }> = {}
+    cy.nodes().forEach((node) => {
+      const pos = node.position()
+      positions[node.id()] = { x: pos.x, y: pos.y }
+    })
+    localStorage.setItem(key, JSON.stringify(positions))
   }
 
   function handleQuizNode() {
