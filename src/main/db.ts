@@ -21,7 +21,9 @@ function runMigrations(): void {
       times_correct INTEGER DEFAULT 0,
       times_wrong INTEGER DEFAULT 0,
       last_seen TEXT,
-      score REAL DEFAULT 0.0
+      score REAL DEFAULT 0.0,
+      cumulative_score REAL DEFAULT 0.0,
+      cumulative_questions INTEGER DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS question_history (
@@ -65,6 +67,14 @@ function runMigrations(): void {
       PRIMARY KEY (source_path, target_path)
     );
   `);
+
+  const columns = db.prepare("PRAGMA table_info(notes_meta)").all() as any[];
+  if (!columns.some((c: any) => c.name === "cumulative_score")) {
+    db.exec(`
+      ALTER TABLE notes_meta ADD COLUMN cumulative_score REAL DEFAULT 0.0;
+      ALTER TABLE notes_meta ADD COLUMN cumulative_questions INTEGER DEFAULT 0;
+    `);
+  }
 }
 
 export function getConfig(key: string): string | null {
@@ -134,6 +144,7 @@ export function updateNoteAfterSession(
 ): void {
   const scored = results.filter((r) => r.confident);
   const correct = scored.filter((r) => r.wasCorrect).length;
+  const totalScore = scored.reduce((sum, r) => sum + r.score, 0);
   const now = new Date().toISOString();
 
   const meta = db
@@ -144,11 +155,13 @@ export function updateNoteAfterSession(
   const timesShown = meta.times_shown + 1;
   const timesCorrect = meta.times_correct + correct;
   const timesWrong = meta.times_wrong + (scored.length - correct);
-  const score = timesCorrect / (timesShown + 1);
+  const cumulativeScore = (meta.cumulative_score || 0) + totalScore;
+  const cumulativeQuestions = (meta.cumulative_questions || 0) + scored.length;
+  const score = cumulativeQuestions > 0 ? cumulativeScore / cumulativeQuestions : 0;
 
   db.prepare(
-    "UPDATE notes_meta SET times_shown = ?, times_correct = ?, times_wrong = ?, last_seen = ?, score = ? WHERE path = ?",
-  ).run(timesShown, timesCorrect, timesWrong, now, score, path);
+    "UPDATE notes_meta SET times_shown = ?, times_correct = ?, times_wrong = ?, last_seen = ?, score = ?, cumulative_score = ?, cumulative_questions = ? WHERE path = ?",
+  ).run(timesShown, timesCorrect, timesWrong, now, score, cumulativeScore, cumulativeQuestions, path);
 }
 
 export function createSession(notePath: string): number {
