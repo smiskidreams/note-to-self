@@ -191,7 +191,12 @@
 
   onMount(() => {
     loadGraph()
+    const resizeObserver = new ResizeObserver(() => {
+      if (cy) cy.resize()
+    })
+    resizeObserver.observe(container)
     return () => {
+      resizeObserver.disconnect()
       if (cy) cy.destroy()
     }
   })

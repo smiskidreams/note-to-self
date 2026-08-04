@@ -171,4 +171,15 @@
   .loading p {
     color: #666;
   }
+
+  @media (max-width: 720px) {
+    main {
+      max-width: 100%;
+      padding: 1.5rem 1rem;
+    }
+    main.with-sidebar {
+      max-width: none;
+      padding: 1.5rem 1rem;
+    }
+  }
 </style>
