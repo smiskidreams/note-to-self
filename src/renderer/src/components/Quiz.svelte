@@ -97,6 +97,7 @@
         difficulty: currentQuestion.difficulty,
         userAnswer: answer,
         wasCorrect: evaluation.correct,
+        score: evaluation.score,
         gapIdentified: evaluation.misconceptionFlag,
         confident: evaluation.confident
       })

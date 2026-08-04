@@ -58,6 +58,7 @@ export interface QuestionResult {
   difficulty: string;
   userAnswer: string;
   wasCorrect: boolean;
+  score: number;
   gapIdentified: string | null;
   confident: boolean;
 }
