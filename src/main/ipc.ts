@@ -96,9 +96,16 @@ export function registerIpcHandlers(): void {
     },
   );
 
-  ipcMain.handle("start-session", async () => {
+  ipcMain.handle("start-session", async (_event, notePath?: string) => {
     const config = getAppConfig();
     if (!config.vaultPath) throw new Error("No vault path configured");
+
+    if (notePath) {
+      const note = parseNote(notePath);
+      if (!note) throw new Error("Could not read note file");
+      const sessionId = createSession(note.path);
+      return { sessionId, note, isFromPrompt: false, reminder: null };
+    }
 
     const pendingPrompts = getPendingPrompts();
     let reminder: string | null = null;

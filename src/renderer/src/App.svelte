@@ -67,10 +67,7 @@
 
   async function handleGraphStartQuiz(notePath: string) {
     try {
-      const config = await api.getConfig()
-      if (!config?.vaultPath) return
-
-      const sessionData = await api.startSession()
+      const sessionData = await api.startSession(notePath)
       session = sessionData
       view = 'quiz'
     } catch (e) {

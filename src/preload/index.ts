@@ -17,7 +17,7 @@ const electronAPI = {
     answer: string;
   }) => ipcRenderer.invoke("evaluate-homework", params),
 
-  startSession: () => ipcRenderer.invoke("start-session"),
+  startSession: (notePath?: string) => ipcRenderer.invoke("start-session", notePath),
   generateQuestions: (params: { noteContent: string; difficulty: string }) =>
     ipcRenderer.invoke("generate-questions", params),
   evaluateAnswer: (params: {
