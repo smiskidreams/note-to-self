@@ -97,7 +97,8 @@
         difficulty: currentQuestion.difficulty,
         userAnswer: answer,
         wasCorrect: evaluation.correct,
-        gapIdentified: evaluation.misconceptionFlag
+        gapIdentified: evaluation.misconceptionFlag,
+        confident: evaluation.confident
       })
 
       if (isBridging && evaluation.correct && bridgingEdge) {
@@ -130,7 +131,8 @@
     error = null
     try {
       const plainResults = $state.snapshot(results) as QuestionResult[]
-      const totalScore = plainResults.reduce((sum, r) => {
+      const scoredResults = plainResults.filter(r => r.confident)
+      const totalScore = scoredResults.reduce((sum, r) => {
         if (!r.wasCorrect) return sum
         if (r.difficulty === 'easy') return sum + 1
         if (r.difficulty === 'medium') return sum + 2

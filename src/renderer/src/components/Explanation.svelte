@@ -10,9 +10,12 @@
   } = $props()
 </script>
 
-<div class="explanation" class:correct={evaluation.correct} class:partial={!evaluation.correct && evaluation.score >= 0.5} class:incorrect={!evaluation.correct && evaluation.score < 0.5}>
+<div class="explanation" class:correct={evaluation.correct && evaluation.confident} class:partial={!evaluation.correct && evaluation.score >= 0.5 && evaluation.confident} class:incorrect={!evaluation.correct && evaluation.score < 0.5 && evaluation.confident} class:unscored={!evaluation.confident}>
   <div class="verdict">
-    {#if evaluation.correct}
+    {#if !evaluation.confident}
+      <span class="icon">?</span>
+      <span>Unscored — can't verify from notes</span>
+    {:else if evaluation.correct}
       <span class="icon">&#10003;</span>
       <span>Correct!</span>
     {:else if evaluation.score >= 0.5}
@@ -62,6 +65,11 @@
     border: 1px solid #fecaca;
   }
 
+  .explanation.unscored {
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+  }
+
   .verdict {
     display: flex;
     align-items: center;
@@ -80,6 +88,10 @@
 
   .incorrect .verdict {
     color: #991b1b;
+  }
+
+  .unscored .verdict {
+    color: #6d28d9;
   }
 
   .icon {
