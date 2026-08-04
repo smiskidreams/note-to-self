@@ -29,6 +29,7 @@ export interface Evaluation {
   explanation: string;
   misconceptionFlag: string | null;
   suggestedDifficulty: "easy" | "medium" | "hard";
+  confident: boolean;
 }
 
 export interface GapInsight {
@@ -58,6 +59,7 @@ export interface QuestionResult {
   userAnswer: string;
   wasCorrect: boolean;
   gapIdentified: string | null;
+  confident: boolean;
 }
 
 export interface SessionContext {

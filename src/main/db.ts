@@ -132,7 +132,8 @@ export function updateNoteAfterSession(
   path: string,
   results: QuestionResult[],
 ): void {
-  const correct = results.filter((r) => r.wasCorrect).length;
+  const scored = results.filter((r) => r.confident);
+  const correct = scored.filter((r) => r.wasCorrect).length;
   const now = new Date().toISOString();
 
   const meta = db
@@ -142,7 +143,7 @@ export function updateNoteAfterSession(
 
   const timesShown = meta.times_shown + 1;
   const timesCorrect = meta.times_correct + correct;
-  const timesWrong = meta.times_wrong + (results.length - correct);
+  const timesWrong = meta.times_wrong + (scored.length - correct);
   const score = timesCorrect / (timesShown + 1);
 
   db.prepare(
