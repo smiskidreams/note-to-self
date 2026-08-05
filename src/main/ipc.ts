@@ -4,24 +4,24 @@ import {
   scanVault,
   parseNote,
   stampFrontmatter,
-  getNoteCount,
 } from "./vault-reader";
 import {
   upsertNoteMeta,
   createSession,
-  finishSession as dbFinishSession,
+  finishSession,
   insertQuestionHistory,
   getPendingPrompts,
-  resolvePendingPrompt as dbResolvePendingPrompt,
+  resolvePendingPrompt,
   insertPendingPrompt,
   getWeakestNotes,
-  abandonSession as dbAbandonSession,
+  abandonSession,
 } from "./db";
 import {
   pickNote,
   calculateSessionScore,
   getQuestionCount,
   finalizeSession,
+  resolveHomeworkIfPassed,
 } from "./quiz-engine";
 import {
   generateQuestions,
@@ -29,7 +29,15 @@ import {
   getGapInsight,
   checkPromptMatch,
 } from "./claude-service";
-import type { QuestionResult, SessionContext } from "./types";
+import type { Note, QuestionResult, SessionContext } from "./types";
+
+function syncVault(vaultPath: string): Note[] {
+  const notes = scanVault(vaultPath);
+  for (const note of notes) {
+    upsertNoteMeta(note.path, note.title);
+  }
+  return notes;
+}
 
 export function registerIpcHandlers(): void {
   ipcMain.handle("get-config", () => {
@@ -38,10 +46,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle("set-vault-path", (_event, path: string) => {
     setVaultPath(path);
-    const notes = scanVault(path);
-    for (const note of notes) {
-      upsertNoteMeta(note.path, note.title);
-    }
+    const notes = syncVault(path);
     return { success: true, noteCount: notes.length };
   });
 
@@ -59,7 +64,7 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("resolve-pending-prompt", (_event, id: number) => {
-    dbResolvePendingPrompt(id);
+    resolvePendingPrompt(id);
   });
 
   ipcMain.handle("get-weakest-notes", () => {
@@ -67,7 +72,7 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("abandon-session", (_event, sessionId: number) => {
-    dbAbandonSession(sessionId);
+    abandonSession(sessionId);
   });
 
   ipcMain.handle(
@@ -81,10 +86,8 @@ export function registerIpcHandlers(): void {
         userAnswer: params.answer,
         noteContent: params.homeworkDescription,
       });
-      if (evaluation.score >= 0.5) {
-        dbResolvePendingPrompt(params.promptId);
-      }
-      return { ...evaluation, resolved: evaluation.score >= 0.5 };
+      const { resolved } = resolveHomeworkIfPassed(params.promptId, evaluation);
+      return { ...evaluation, resolved };
     },
   );
 
@@ -105,11 +108,7 @@ export function registerIpcHandlers(): void {
 
     if (pendingPrompts.length > 0) {
       const prompt = pendingPrompts[0];
-      const notes = scanVault(config.vaultPath);
-
-      for (const note of notes) {
-        upsertNoteMeta(note.path, note.title);
-      }
+      const notes = syncVault(config.vaultPath);
 
       const newNotes = notes.filter((n) => {
         const timeSincePrompt = new Date(
@@ -128,7 +127,7 @@ export function registerIpcHandlers(): void {
         });
 
         if (matches) {
-          dbResolvePendingPrompt(prompt.id);
+          resolvePendingPrompt(prompt.id);
           const sessionId = createSession(note.path);
           return { sessionId, note, isFromPrompt: true, reminder: null };
         }
@@ -136,10 +135,7 @@ export function registerIpcHandlers(): void {
 
       reminder = `Pending homework: ${prompt.description}`;
     } else {
-      const notes = scanVault(config.vaultPath);
-      for (const note of notes) {
-        upsertNoteMeta(note.path, note.title);
-      }
+      syncVault(config.vaultPath);
     }
 
     const noteMeta = pickNote();
@@ -203,7 +199,7 @@ export function registerIpcHandlers(): void {
       },
     ) => {
       const totalScore = calculateSessionScore(params.results);
-      dbFinishSession(params.sessionId, totalScore);
+      finishSession(params.sessionId, totalScore);
 
       for (const result of params.results) {
         insertQuestionHistory(params.notePath, result);
@@ -213,6 +209,8 @@ export function registerIpcHandlers(): void {
       stampFrontmatter(params.notePath, {
         last_quizzed: new Date().toISOString().split("T")[0],
       });
+
+      return { totalScore };
     },
   );
 

@@ -1,5 +1,5 @@
-import { selectNextNote, updateNoteAfterSession } from "./db";
-import type { NoteMeta, QuestionResult } from "./types";
+import { selectNextNote, updateNoteAfterSession, resolvePendingPrompt } from "./db";
+import type { Evaluation, NoteMeta, QuestionResult } from "./types";
 
 export function pickNote(): NoteMeta | null {
   return selectNextNote();
@@ -35,4 +35,17 @@ export function finalizeSession(
   results: QuestionResult[],
 ): void {
   updateNoteAfterSession(notePath, results);
+}
+
+const HOMEWORK_PASS_THRESHOLD = 0.5;
+
+export function resolveHomeworkIfPassed(
+  promptId: number,
+  evaluation: Evaluation,
+): { resolved: boolean } {
+  const resolved = evaluation.score >= HOMEWORK_PASS_THRESHOLD;
+  if (resolved) {
+    resolvePendingPrompt(promptId);
+  }
+  return { resolved };
 }
