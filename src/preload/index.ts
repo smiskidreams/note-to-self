@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { QuestionResult, SessionContext } from "../main/types";
 
 const electronAPI = {
   getConfig: () => ipcRenderer.invoke("get-config"),
@@ -26,10 +27,13 @@ const electronAPI = {
     noteContent: string;
   }) => ipcRenderer.invoke("evaluate-answer", params),
 
-  getGapInsight: (params: { sessionContext: unknown }) =>
+  getGapInsight: (params: { sessionContext: SessionContext }) =>
     ipcRenderer.invoke("get-gap-insight", params),
-  finishSession: (params: { sessionId: number; results: unknown[] }) =>
-    ipcRenderer.invoke("finish-session", params),
+  finishSession: (params: {
+    sessionId: number;
+    notePath: string;
+    results: QuestionResult[];
+  }) => ipcRenderer.invoke("finish-session", params),
 
 };
 
