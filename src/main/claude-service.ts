@@ -83,7 +83,7 @@ export async function generateQuestions(params: {
   });
 
   const text = extractText(response);
-  return JSON.parse(text) as Question[];
+  return parseJson<Question[]>(text, "generateQuestions");
 }
 
 export async function evaluateAnswer(params: {
@@ -104,7 +104,7 @@ export async function evaluateAnswer(params: {
   });
 
   const text = extractText(response);
-  return JSON.parse(text) as Evaluation;
+  return parseJson<Evaluation>(text, "evaluateAnswer");
 }
 
 export async function getGapInsight(
@@ -130,7 +130,7 @@ export async function getGapInsight(
   });
 
   const text = extractText(response);
-  return JSON.parse(text) as GapInsight;
+  return parseJson<GapInsight>(text, "getGapInsight");
 }
 
 export async function checkPromptMatch(params: {
@@ -151,7 +151,7 @@ export async function checkPromptMatch(params: {
   });
 
   const text = extractText(response);
-  const result = JSON.parse(text) as { matches: boolean; confidence: number };
+  const result = parseJson<{ matches: boolean; confidence: number }>(text, "checkPromptMatch");
   return result.matches && result.confidence > 0.6;
 }
 
@@ -159,4 +159,14 @@ function extractText(response: Anthropic.Message): string {
   const block = response.content[0];
   if (block.type === "text") return block.text;
   throw new Error("Unexpected response format from Claude API");
+}
+
+function parseJson<T>(text: string, context: string): T {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(
+      `Failed to parse ${context} response as JSON: ${text.slice(0, 200)}`,
+    );
+  }
 }
