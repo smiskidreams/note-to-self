@@ -70,28 +70,6 @@ export interface SessionContext {
   totalScore: number;
 }
 
-export interface NoteEdge {
-  sourcePath: string;
-  targetPath: string;
-  relationship: "depends-on" | "extends" | "contrasts" | "examples" | "related";
-  strength: number;
-  claudeGenerated: boolean;
-  createdAt: string;
-}
-
-export interface GraphNode {
-  id: string;
-  title: string;
-  score: number;
-  timesShown: number;
-  lastSeen: string | null;
-}
-
-export interface GraphData {
-  nodes: GraphNode[];
-  edges: NoteEdge[];
-}
-
 export interface AppConfig {
   vaultPath: string | null;
 }

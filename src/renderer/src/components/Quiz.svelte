@@ -2,7 +2,7 @@
   import { api } from '../lib/api'
   import Question from './Question.svelte'
   import Explanation from './Explanation.svelte'
-  import type { SessionStart, Question as QuestionType, Evaluation, QuestionResult, GapInsight, NoteEdge } from '../../../main/types'
+  import type { SessionStart, Question as QuestionType, Evaluation, QuestionResult, GapInsight } from '../../../main/types'
 
   let {
     session,
@@ -21,62 +21,21 @@
   let loading: boolean = $state(true)
   let error: string | null = $state(null)
   let currentDifficulty: string = $state('medium')
-  let bridgingIndices: Set<number> = $state(new Set())
-  let bridgingEdge: { sourcePath: string; targetPath: string } | null = $state(null)
 
   let currentQuestion: QuestionType | undefined = $derived(questions[currentIndex])
-  let isBridging: boolean = $derived(bridgingIndices.has(currentIndex))
 
   async function loadQuestions() {
     try {
-      const baseQuestions = await api.generateQuestions({
+      questions = await api.generateQuestions({
         noteContent: session.note.content,
         noteTitle: session.note.title,
         difficulty: currentDifficulty,
         wordCount: session.note.wordCount
       })
-
-      const bridged = await tryInsertBridgingQuestion(baseQuestions)
-      questions = bridged
       loading = false
     } catch (e) {
       error = 'Failed to generate questions. Check your API key.'
       loading = false
-    }
-  }
-
-  async function tryInsertBridgingQuestion(baseQuestions: QuestionType[]): Promise<QuestionType[]> {
-    try {
-      const edges: NoteEdge[] = await api.getRelatedNotes(session.note.path)
-      if (edges.length === 0) return baseQuestions
-
-      const strongestEdge = edges[0]
-      const relatedPath = strongestEdge.sourcePath === session.note.path
-        ? strongestEdge.targetPath
-        : strongestEdge.sourcePath
-
-      const graphData = await api.getGraphData()
-      const relatedNode = graphData.nodes.find((n: any) => n.id === relatedPath)
-      if (!relatedNode) return baseQuestions
-
-      const bridgingQs = await api.generateBridgingQuestions({
-        noteATitle: session.note.title,
-        noteAContent: session.note.content,
-        noteBTitle: relatedNode.title,
-        noteBContent: '',
-        count: 1
-      })
-
-      if (bridgingQs.length === 0) return baseQuestions
-
-      const insertAt = Math.min(2, baseQuestions.length)
-      const merged = [...baseQuestions]
-      merged.splice(insertAt, 0, bridgingQs[0])
-      bridgingIndices = new Set([insertAt])
-      bridgingEdge = { sourcePath: session.note.path, targetPath: relatedPath }
-      return merged
-    } catch {
-      return baseQuestions
     }
   }
 
@@ -101,14 +60,6 @@
         gapIdentified: evaluation.misconceptionFlag,
         confident: evaluation.confident
       })
-
-      if (isBridging && evaluation.correct && bridgingEdge) {
-        api.strengthenEdge({
-          sourcePath: bridgingEdge.sourcePath,
-          targetPath: bridgingEdge.targetPath,
-          delta: 0.1
-        })
-      }
 
       currentDifficulty = evaluation.suggestedDifficulty
     } catch (e) {
@@ -153,12 +104,6 @@
         sessionId: session.sessionId,
         notePath: session.note.path,
         results: plainResults
-      })
-
-      api.inferEdges({
-        notePath: session.note.path,
-        noteTitle: session.note.title,
-        noteContent: session.note.content
       })
 
       onComplete(plainResults, insight)
@@ -211,9 +156,6 @@
       <button class="secondary" onclick={finishQuiz}>Retry</button>
     </div>
   {:else if currentQuestion}
-    {#if isBridging && !currentEvaluation}
-      <div class="bridging-badge">Bridging question — connecting concepts</div>
-    {/if}
     {#if currentEvaluation}
       <Explanation evaluation={currentEvaluation} onContinue={advanceToNext} />
     {:else}
@@ -318,13 +260,4 @@
     background: #f3f4f6;
   }
 
-  .bridging-badge {
-    font-size: 0.75rem;
-    color: #7c3aed;
-    background: #ede9fe;
-    padding: 0.3rem 0.6rem;
-    border-radius: 4px;
-    font-weight: 500;
-    width: fit-content;
-  }
 </style>
