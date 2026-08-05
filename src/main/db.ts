@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { app } from "electron";
 import { join } from "path";
-import type { NoteMeta, NoteEdge, GraphData, PendingPrompt, QuestionResult } from "./types";
+import type { NoteMeta, PendingPrompt, QuestionResult } from "./types";
 
 let db: InstanceType<typeof Database>;
 
@@ -245,63 +245,4 @@ export function getWeakestNotes(): NoteMeta[] {
 
 export function abandonSession(sessionId: number): void {
   db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
-}
-
-export function upsertEdge(
-  sourcePath: string,
-  targetPath: string,
-  relationship: string,
-  strength?: number,
-): void {
-  const now = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO note_edges (source_path, target_path, relationship, strength, claude_generated, created_at)
-     VALUES (?, ?, ?, ?, 1, ?)
-     ON CONFLICT(source_path, target_path) DO UPDATE SET
-       relationship = excluded.relationship,
-       strength = MAX(note_edges.strength, excluded.strength)`,
-  ).run(sourcePath, targetPath, relationship, strength ?? 0.5, now);
-}
-
-export function strengthenEdge(sourcePath: string, targetPath: string, delta: number): void {
-  db.prepare(
-    `UPDATE note_edges SET strength = MIN(1.0, strength + ?) WHERE source_path = ? AND target_path = ?`,
-  ).run(delta, sourcePath, targetPath);
-}
-
-export function getRelatedNotes(path: string): NoteEdge[] {
-  const rows = db
-    .prepare(
-      `SELECT * FROM note_edges WHERE source_path = ? OR target_path = ? ORDER BY strength DESC`,
-    )
-    .all(path, path) as any[];
-  return rows.map(rowToEdge);
-}
-
-export function getAllEdges(): NoteEdge[] {
-  const rows = db.prepare("SELECT * FROM note_edges ORDER BY strength DESC").all() as any[];
-  return rows.map(rowToEdge);
-}
-
-export function getGraphData(): GraphData {
-  const nodes = getAllNotesMeta().map((n) => ({
-    id: n.path,
-    title: n.title,
-    score: n.score,
-    timesShown: n.timesShown,
-    lastSeen: n.lastSeen,
-  }));
-  const edges = getAllEdges();
-  return { nodes, edges };
-}
-
-function rowToEdge(row: any): NoteEdge {
-  return {
-    sourcePath: row.source_path,
-    targetPath: row.target_path,
-    relationship: row.relationship,
-    strength: row.strength,
-    claudeGenerated: Boolean(row.claude_generated),
-    createdAt: row.created_at,
-  };
 }

@@ -5,11 +5,10 @@
   import Homework from './components/Homework.svelte'
   import Quiz from './components/Quiz.svelte'
   import Results from './components/Results.svelte'
-  import Graph from './components/Graph.svelte'
   import { api } from './lib/api'
   import type { SessionStart, QuestionResult, GapInsight } from '../../main/types'
 
-  type View = 'loading' | 'setup' | 'home' | 'homework' | 'quiz' | 'results' | 'graph'
+  type View = 'loading' | 'setup' | 'home' | 'homework' | 'quiz' | 'results'
 
   let view: View = $state('loading')
   let session: SessionStart | null = $state(null)
@@ -21,7 +20,7 @@
   let showSidebar = $derived(initialized && view !== 'loading')
 
   let sidebarActive = $derived(
-    view === 'quiz' || view === 'results' ? 'home' : view === 'setup' ? 'settings' : view === 'graph' ? 'graph' : view
+    view === 'quiz' || view === 'results' ? 'home' : view === 'setup' ? 'settings' : view
   )
 
   async function initialize() {
@@ -48,12 +47,6 @@
       results = []
       gapInsight = null
       view = 'home'
-    } else if (target === 'graph') {
-      if (view === 'quiz' && session) {
-        await api.abandonSession(session.sessionId)
-        session = null
-      }
-      view = 'graph'
     } else if (target === 'homework') {
       if (view === 'quiz' && session) {
         await api.abandonSession(session.sessionId)
@@ -62,16 +55,6 @@
       view = 'homework'
     } else if (target === 'settings') {
       view = 'setup'
-    }
-  }
-
-  async function handleGraphStartQuiz(notePath: string) {
-    try {
-      const sessionData = await api.startSession(notePath)
-      session = sessionData
-      view = 'quiz'
-    } catch (e) {
-      console.error('Failed to start quiz from graph:', e)
     }
   }
 
@@ -115,7 +98,7 @@
   <Sidebar active={sidebarActive} onNavigate={handleNavigate} />
 {/if}
 
-<main class:with-sidebar={showSidebar} class:full-width={view === 'graph'}>
+<main class:with-sidebar={showSidebar}>
   {#if view === 'loading'}
     <div class="loading">
       <h1>note to self</h1>
@@ -125,8 +108,6 @@
     <Setup onComplete={handleSetupComplete} />
   {:else if view === 'home'}
     <Home onStartQuiz={handleStartQuiz} />
-  {:else if view === 'graph'}
-    <Graph onStartQuiz={handleGraphStartQuiz} />
   {:else if view === 'homework'}
     <Homework onBack={() => view = 'home'} />
   {:else if view === 'quiz' && session}
@@ -148,11 +129,6 @@
     max-width: 640px;
     margin-right: auto;
     padding: 2rem 2rem 2rem 2.5rem;
-  }
-
-  main.full-width {
-    max-width: none;
-    padding: 1rem;
   }
 
   .loading {

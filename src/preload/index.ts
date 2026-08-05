@@ -31,20 +31,6 @@ const electronAPI = {
   finishSession: (params: { sessionId: number; results: unknown[] }) =>
     ipcRenderer.invoke("finish-session", params),
 
-  getGraphData: () => ipcRenderer.invoke("get-graph-data"),
-  getRelatedNotes: (notePath: string) =>
-    ipcRenderer.invoke("get-related-notes", notePath),
-  strengthenEdge: (params: { sourcePath: string; targetPath: string; delta: number }) =>
-    ipcRenderer.invoke("strengthen-edge", params),
-  inferEdges: (params: { notePath: string; noteTitle: string; noteContent: string }) =>
-    ipcRenderer.invoke("infer-edges", params),
-  generateBridgingQuestions: (params: {
-    noteATitle: string;
-    noteAContent: string;
-    noteBTitle: string;
-    noteBContent: string;
-    count: number;
-  }) => ipcRenderer.invoke("generate-bridging-questions", params),
 };
 
 contextBridge.exposeInMainWorld("electronAPI", electronAPI);
