@@ -1,18 +1,5 @@
-import {
-  getNoteCandidates,
-  getNoteMetaByPath,
-  updateNoteAfterSession,
-  createSession,
-  finishSession as dbFinishSession,
-  insertQuestionHistory,
-  getPendingPrompts,
-  resolvePendingPrompt,
-  upsertNoteMeta,
-} from "./db";
-import { getAppConfig } from "./config";
-import { scanVault, parseNote, stampFrontmatter } from "./vault-reader";
-import { checkPromptMatch } from "./claude-service";
-import type { NoteMeta, QuestionResult, SessionStart } from "./types";
+import { selectNextNote, getNoteMeta, updateNoteMeta, resolvePendingPrompt } from "./db";
+import type { Evaluation, NoteMeta, QuestionResult } from "./types";
 
 export function pickNote(): NoteMeta | null {
   const candidates = getNoteCandidates(10);
@@ -115,15 +102,35 @@ export function finalizeSession(
   notePath: string,
   results: QuestionResult[],
 ): void {
-  const totalScore = calculateSessionScore(results);
-  dbFinishSession(sessionId, totalScore);
+  const meta = getNoteMeta(notePath);
+  if (!meta) return;
 
-  for (const result of results) {
-    insertQuestionHistory(notePath, result);
-  }
+  const scored = results.filter((r) => r.confident);
+  const correct = scored.filter((r) => r.wasCorrect).length;
+  const sessionScore = scored.reduce((sum, r) => sum + r.score, 0);
 
-  updateNoteAfterSession(notePath, results);
-  stampFrontmatter(notePath, {
-    last_quizzed: new Date().toISOString().split("T")[0],
+  const cumulativeScore = meta.cumulativeScore + sessionScore;
+  const cumulativeQuestions = meta.cumulativeQuestions + scored.length;
+
+  updateNoteMeta(notePath, {
+    timesShown: meta.timesShown + 1,
+    timesCorrect: meta.timesCorrect + correct,
+    timesWrong: meta.timesWrong + (scored.length - correct),
+    score: cumulativeQuestions > 0 ? cumulativeScore / cumulativeQuestions : 0,
+    cumulativeScore,
+    cumulativeQuestions,
   });
+}
+
+const HOMEWORK_PASS_THRESHOLD = 0.5;
+
+export function resolveHomeworkIfPassed(
+  promptId: number,
+  evaluation: Evaluation,
+): { resolved: boolean } {
+  const resolved = evaluation.score >= HOMEWORK_PASS_THRESHOLD;
+  if (resolved) {
+    resolvePendingPrompt(promptId);
+  }
+  return { resolved };
 }

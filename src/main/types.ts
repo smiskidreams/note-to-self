@@ -14,6 +14,8 @@ export interface NoteMeta {
   timesWrong: number;
   lastSeen: string | null;
   score: number;
+  cumulativeScore: number;
+  cumulativeQuestions: number;
 }
 
 export interface Question {

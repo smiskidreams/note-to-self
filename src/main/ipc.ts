@@ -1,25 +1,41 @@
 import { ipcMain, dialog } from "electron";
 import { getAppConfig, setVaultPath } from "./config";
-import { scanVault } from "./vault-reader";
+import {
+  scanVault,
+  parseNote,
+  stampFrontmatter,
+} from "./vault-reader";
 import {
   upsertNoteMeta,
+  createSession,
+  finishSession,
+  insertQuestionHistory,
   getPendingPrompts,
   resolvePendingPrompt,
+  insertPendingPrompt,
   getWeakestNotes,
   abandonSession,
-  insertPendingPrompt,
 } from "./db";
 import {
   startQuizSession,
   getQuestionCount,
   finalizeSession,
+  resolveHomeworkIfPassed,
 } from "./quiz-engine";
 import {
   generateQuestions,
   evaluateAnswer,
   getGapInsight,
 } from "./claude-service";
-import type { QuestionResult, SessionContext } from "./types";
+import type { Note, QuestionResult, SessionContext } from "./types";
+
+function syncVault(vaultPath: string): Note[] {
+  const notes = scanVault(vaultPath);
+  for (const note of notes) {
+    upsertNoteMeta(note.path, note.title);
+  }
+  return notes;
+}
 
 export function registerIpcHandlers(): void {
   ipcMain.handle("get-config", () => {
@@ -28,10 +44,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle("set-vault-path", (_event, path: string) => {
     setVaultPath(path);
-    const notes = scanVault(path);
-    for (const note of notes) {
-      upsertNoteMeta(note.path, note.title);
-    }
+    const notes = syncVault(path);
     return { success: true, noteCount: notes.length };
   });
 
@@ -71,15 +84,66 @@ export function registerIpcHandlers(): void {
         userAnswer: params.answer,
         noteContent: params.homeworkDescription,
       });
-      if (evaluation.score >= 0.5) {
-        resolvePendingPrompt(params.promptId);
-      }
-      return { ...evaluation, resolved: evaluation.score >= 0.5 };
+      const { resolved } = resolveHomeworkIfPassed(params.promptId, evaluation);
+      return { ...evaluation, resolved };
     },
   );
 
   ipcMain.handle("start-session", async (_event, notePath?: string) => {
-    return startQuizSession(notePath);
+    const config = getAppConfig();
+    if (!config.vaultPath) throw new Error("No vault path configured");
+
+    if (notePath) {
+      const note = parseNote(notePath);
+      if (!note) throw new Error("Could not read note file");
+      const sessionId = createSession(note.path);
+      return { sessionId, note, isFromPrompt: false, reminder: null };
+    }
+
+    const pendingPrompts = getPendingPrompts();
+    let reminder: string | null = null;
+    let isFromPrompt = false;
+
+    if (pendingPrompts.length > 0) {
+      const prompt = pendingPrompts[0];
+      const notes = syncVault(config.vaultPath);
+
+      const newNotes = notes.filter((n) => {
+        const timeSincePrompt = new Date(
+          (n.frontmatter?.["last_quizzed"] as string) || "1970-01-01",
+        );
+        const promptTime = new Date(prompt.createdAt);
+        return timeSincePrompt < promptTime || !n.frontmatter?.["last_quizzed"];
+      });
+
+      for (const note of newNotes) {
+        const excerpt = note.content.slice(0, 500);
+        const matches = await checkPromptMatch({
+          homeworkDescription: prompt.homeworkDescription,
+          noteTitle: note.title,
+          noteExcerpt: excerpt,
+        });
+
+        if (matches) {
+          resolvePendingPrompt(prompt.id);
+          const sessionId = createSession(note.path);
+          return { sessionId, note, isFromPrompt: true, reminder: null };
+        }
+      }
+
+      reminder = `Pending homework: ${prompt.description}`;
+    } else {
+      syncVault(config.vaultPath);
+    }
+
+    const noteMeta = pickNote();
+    if (!noteMeta) throw new Error("No notes found in vault");
+
+    const note = parseNote(noteMeta.path);
+    if (!note) throw new Error("Could not read note file");
+
+    const sessionId = createSession(note.path);
+    return { sessionId, note, isFromPrompt, reminder };
   });
 
   ipcMain.handle(
@@ -132,7 +196,19 @@ export function registerIpcHandlers(): void {
         results: QuestionResult[];
       },
     ) => {
-      finalizeSession(params.sessionId, params.notePath, params.results);
+      const totalScore = calculateSessionScore(params.results);
+      finishSession(params.sessionId, totalScore);
+
+      for (const result of params.results) {
+        insertQuestionHistory(params.notePath, result);
+      }
+
+      finalizeSession(params.notePath, params.results);
+      stampFrontmatter(params.notePath, {
+        last_quizzed: new Date().toISOString().split("T")[0],
+      });
+
+      return { totalScore };
     },
   );
 }

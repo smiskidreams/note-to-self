@@ -1,6 +1,6 @@
 import { app, BrowserWindow } from "electron";
-import { join } from "path";
-import { readFileSync } from "fs";
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { registerIpcHandlers } from "./ipc";
 import { initializeDatabase } from "./db";
 
@@ -51,14 +51,13 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(async () => {
-  await initializeDatabase();
-  registerIpcHandlers();
-  createWindow();
+await app.whenReady();
+await initializeDatabase();
+registerIpcHandlers();
+createWindow();
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
 
 app.on("window-all-closed", () => {
