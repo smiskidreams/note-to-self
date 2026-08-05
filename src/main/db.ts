@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { app } from "electron";
-import { join } from "path";
+import { join } from "node:path";
 import type { NoteMeta, PendingPrompt, QuestionResult } from "./types";
 
 interface NoteMetaRow {
