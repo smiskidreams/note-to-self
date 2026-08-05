@@ -1,8 +1,29 @@
-import { selectNextNote, updateNoteAfterSession } from "./db";
-import type { NoteMeta, QuestionResult } from "./types";
+import {
+  getNoteCandidates,
+  getNoteMetaByPath,
+  updateNoteAfterSession,
+  createSession,
+  finishSession as dbFinishSession,
+  insertQuestionHistory,
+  getPendingPrompts,
+  resolvePendingPrompt,
+  upsertNoteMeta,
+} from "./db";
+import { getAppConfig } from "./config";
+import { scanVault, parseNote, stampFrontmatter } from "./vault-reader";
+import { checkPromptMatch } from "./claude-service";
+import type { NoteMeta, QuestionResult, SessionStart } from "./types";
 
 export function pickNote(): NoteMeta | null {
-  return selectNextNote();
+  const candidates = getNoteCandidates(10);
+  if (candidates.length === 0) return null;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+export function getQuestionCount(wordCount: number): number {
+  if (wordCount < 200) return 3;
+  if (wordCount < 500) return 4;
+  return 5;
 }
 
 export function calculateSessionScore(results: QuestionResult[]): number {
@@ -24,15 +45,85 @@ export function calculateSessionScore(results: QuestionResult[]): number {
     }, 0);
 }
 
-export function getQuestionCount(wordCount: number): number {
-  if (wordCount < 200) return 3;
-  if (wordCount < 500) return 4;
-  return 5;
+export async function startQuizSession(notePath?: string): Promise<SessionStart> {
+  const config = getAppConfig();
+  if (!config.vaultPath) throw new Error("No vault path configured");
+
+  if (notePath) {
+    const note = parseNote(notePath);
+    if (!note) throw new Error("Could not read note file");
+    upsertNoteMeta(note.path, note.title);
+    const sessionId = createSession(note.path);
+    return { sessionId, note, isFromPrompt: false, reminder: null };
+  }
+
+  const pendingPrompts = getPendingPrompts();
+  let reminder: string | null = null;
+  let isFromPrompt = false;
+
+  if (pendingPrompts.length > 0) {
+    const prompt = pendingPrompts[0];
+    const notes = scanVault(config.vaultPath);
+
+    for (const note of notes) {
+      upsertNoteMeta(note.path, note.title);
+    }
+
+    const newNotes = notes.filter((n) => {
+      const timeSincePrompt = new Date(
+        (n.frontmatter?.["last_quizzed"] as string) || "1970-01-01",
+      );
+      const promptTime = new Date(prompt.createdAt);
+      return timeSincePrompt < promptTime || !n.frontmatter?.["last_quizzed"];
+    });
+
+    for (const note of newNotes) {
+      const excerpt = note.content.slice(0, 500);
+      const matches = await checkPromptMatch({
+        homeworkDescription: prompt.homeworkDescription,
+        noteTitle: note.title,
+        noteExcerpt: excerpt,
+      });
+
+      if (matches) {
+        resolvePendingPrompt(prompt.id);
+        const sessionId = createSession(note.path);
+        return { sessionId, note, isFromPrompt: true, reminder: null };
+      }
+    }
+
+    reminder = `Pending homework: ${prompt.description}`;
+  } else {
+    const notes = scanVault(config.vaultPath);
+    for (const note of notes) {
+      upsertNoteMeta(note.path, note.title);
+    }
+  }
+
+  const noteMeta = pickNote();
+  if (!noteMeta) throw new Error("No notes found in vault");
+
+  const note = parseNote(noteMeta.path);
+  if (!note) throw new Error("Could not read note file");
+
+  const sessionId = createSession(note.path);
+  return { sessionId, note, isFromPrompt, reminder };
 }
 
 export function finalizeSession(
+  sessionId: number,
   notePath: string,
   results: QuestionResult[],
 ): void {
+  const totalScore = calculateSessionScore(results);
+  dbFinishSession(sessionId, totalScore);
+
+  for (const result of results) {
+    insertQuestionHistory(notePath, result);
+  }
+
   updateNoteAfterSession(notePath, results);
+  stampFrontmatter(notePath, {
+    last_quizzed: new Date().toISOString().split("T")[0],
+  });
 }

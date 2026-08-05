@@ -113,28 +113,39 @@ export function getAllNotesMeta(): NoteMeta[] {
   }));
 }
 
-export function selectNextNote(): NoteMeta | null {
-  const candidates = db
+export function getNoteCandidates(limit: number = 10): NoteMeta[] {
+  const rows = db
     .prepare(
       `SELECT * FROM notes_meta
        ORDER BY
          CASE WHEN last_seen IS NULL THEN 0 ELSE 1 END,
          score ASC,
          last_seen ASC
-       LIMIT 10`,
+       LIMIT ?`,
     )
-    .all() as any[];
-  if (candidates.length === 0) return null;
+    .all(limit) as any[];
+  return rows.map((row) => ({
+    path: row.path,
+    title: row.title,
+    timesShown: row.times_shown,
+    timesCorrect: row.times_correct,
+    timesWrong: row.times_wrong,
+    lastSeen: row.last_seen,
+    score: row.score,
+  }));
+}
 
-  const pick = candidates[Math.floor(Math.random() * candidates.length)];
+export function getNoteMetaByPath(path: string): NoteMeta | null {
+  const row = db.prepare("SELECT * FROM notes_meta WHERE path = ?").get(path) as any | undefined;
+  if (!row) return null;
   return {
-    path: pick.path,
-    title: pick.title,
-    timesShown: pick.times_shown,
-    timesCorrect: pick.times_correct,
-    timesWrong: pick.times_wrong,
-    lastSeen: pick.last_seen,
-    score: pick.score,
+    path: row.path,
+    title: row.title,
+    timesShown: row.times_shown,
+    timesCorrect: row.times_correct,
+    timesWrong: row.times_wrong,
+    lastSeen: row.last_seen,
+    score: row.score,
   };
 }
 

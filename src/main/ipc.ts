@@ -1,25 +1,16 @@
 import { ipcMain, dialog } from "electron";
 import { getAppConfig, setVaultPath } from "./config";
-import {
-  scanVault,
-  parseNote,
-  stampFrontmatter,
-  getNoteCount,
-} from "./vault-reader";
+import { scanVault } from "./vault-reader";
 import {
   upsertNoteMeta,
-  createSession,
-  finishSession as dbFinishSession,
-  insertQuestionHistory,
   getPendingPrompts,
-  resolvePendingPrompt as dbResolvePendingPrompt,
-  insertPendingPrompt,
+  resolvePendingPrompt,
   getWeakestNotes,
-  abandonSession as dbAbandonSession,
+  abandonSession,
+  insertPendingPrompt,
 } from "./db";
 import {
-  pickNote,
-  calculateSessionScore,
+  startQuizSession,
   getQuestionCount,
   finalizeSession,
 } from "./quiz-engine";
@@ -27,7 +18,6 @@ import {
   generateQuestions,
   evaluateAnswer,
   getGapInsight,
-  checkPromptMatch,
 } from "./claude-service";
 import type { QuestionResult, SessionContext } from "./types";
 
@@ -59,7 +49,7 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("resolve-pending-prompt", (_event, id: number) => {
-    dbResolvePendingPrompt(id);
+    resolvePendingPrompt(id);
   });
 
   ipcMain.handle("get-weakest-notes", () => {
@@ -67,7 +57,7 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("abandon-session", (_event, sessionId: number) => {
-    dbAbandonSession(sessionId);
+    abandonSession(sessionId);
   });
 
   ipcMain.handle(
@@ -82,74 +72,14 @@ export function registerIpcHandlers(): void {
         noteContent: params.homeworkDescription,
       });
       if (evaluation.score >= 0.5) {
-        dbResolvePendingPrompt(params.promptId);
+        resolvePendingPrompt(params.promptId);
       }
       return { ...evaluation, resolved: evaluation.score >= 0.5 };
     },
   );
 
   ipcMain.handle("start-session", async (_event, notePath?: string) => {
-    const config = getAppConfig();
-    if (!config.vaultPath) throw new Error("No vault path configured");
-
-    if (notePath) {
-      const note = parseNote(notePath);
-      if (!note) throw new Error("Could not read note file");
-      const sessionId = createSession(note.path);
-      return { sessionId, note, isFromPrompt: false, reminder: null };
-    }
-
-    const pendingPrompts = getPendingPrompts();
-    let reminder: string | null = null;
-    let isFromPrompt = false;
-
-    if (pendingPrompts.length > 0) {
-      const prompt = pendingPrompts[0];
-      const notes = scanVault(config.vaultPath);
-
-      for (const note of notes) {
-        upsertNoteMeta(note.path, note.title);
-      }
-
-      const newNotes = notes.filter((n) => {
-        const timeSincePrompt = new Date(
-          (n.frontmatter?.["last_quizzed"] as string) || "1970-01-01",
-        );
-        const promptTime = new Date(prompt.createdAt);
-        return timeSincePrompt < promptTime || !n.frontmatter?.["last_quizzed"];
-      });
-
-      for (const note of newNotes) {
-        const excerpt = note.content.slice(0, 500);
-        const matches = await checkPromptMatch({
-          homeworkDescription: prompt.homeworkDescription,
-          noteTitle: note.title,
-          noteExcerpt: excerpt,
-        });
-
-        if (matches) {
-          dbResolvePendingPrompt(prompt.id);
-          const sessionId = createSession(note.path);
-          return { sessionId, note, isFromPrompt: true, reminder: null };
-        }
-      }
-
-      reminder = `Pending homework: ${prompt.description}`;
-    } else {
-      const notes = scanVault(config.vaultPath);
-      for (const note of notes) {
-        upsertNoteMeta(note.path, note.title);
-      }
-    }
-
-    const noteMeta = pickNote();
-    if (!noteMeta) throw new Error("No notes found in vault");
-
-    const note = parseNote(noteMeta.path);
-    if (!note) throw new Error("Could not read note file");
-
-    const sessionId = createSession(note.path);
-    return { sessionId, note, isFromPrompt, reminder };
+    return startQuizSession(notePath);
   });
 
   ipcMain.handle(
@@ -202,18 +132,7 @@ export function registerIpcHandlers(): void {
         results: QuestionResult[];
       },
     ) => {
-      const totalScore = calculateSessionScore(params.results);
-      dbFinishSession(params.sessionId, totalScore);
-
-      for (const result of params.results) {
-        insertQuestionHistory(params.notePath, result);
-      }
-
-      finalizeSession(params.notePath, params.results);
-      stampFrontmatter(params.notePath, {
-        last_quizzed: new Date().toISOString().split("T")[0],
-      });
+      finalizeSession(params.sessionId, params.notePath, params.results);
     },
   );
-
 }
