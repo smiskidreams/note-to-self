@@ -3,6 +3,30 @@ import { app } from "electron";
 import { join } from "path";
 import type { NoteMeta, PendingPrompt, QuestionResult } from "./types";
 
+interface NoteMetaRow {
+  path: string;
+  title: string;
+  times_shown: number;
+  times_correct: number;
+  times_wrong: number;
+  last_seen: string | null;
+  score: number;
+  cumulative_score: number;
+  cumulative_questions: number;
+}
+
+interface PendingPromptRow {
+  id: number;
+  description: string;
+  homework_description: string;
+  created_at: string;
+  resolved: number;
+}
+
+interface ColumnInfoRow {
+  name: string;
+}
+
 let db: InstanceType<typeof Database>;
 
 export async function initializeDatabase(): Promise<void> {
@@ -56,20 +80,10 @@ function runMigrations(): void {
       key TEXT PRIMARY KEY,
       value TEXT
     );
-
-    CREATE TABLE IF NOT EXISTS note_edges (
-      source_path TEXT NOT NULL,
-      target_path TEXT NOT NULL,
-      relationship TEXT NOT NULL,
-      strength REAL DEFAULT 0.5,
-      claude_generated INTEGER DEFAULT 1,
-      created_at TEXT NOT NULL,
-      PRIMARY KEY (source_path, target_path)
-    );
   `);
 
-  const columns = db.prepare("PRAGMA table_info(notes_meta)").all() as any[];
-  if (!columns.some((c: any) => c.name === "cumulative_score")) {
+  const columns = db.prepare("PRAGMA table_info(notes_meta)").all() as ColumnInfoRow[];
+  if (!columns.some((c) => c.name === "cumulative_score")) {
     db.exec(`
       ALTER TABLE notes_meta ADD COLUMN cumulative_score REAL DEFAULT 0.0;
       ALTER TABLE notes_meta ADD COLUMN cumulative_questions INTEGER DEFAULT 0;
@@ -101,7 +115,7 @@ export function upsertNoteMeta(path: string, title: string): void {
 export function getAllNotesMeta(): NoteMeta[] {
   const rows = db
     .prepare("SELECT * FROM notes_meta ORDER BY score ASC, last_seen ASC")
-    .all() as any[];
+    .all() as NoteMetaRow[];
   return rows.map((row) => ({
     path: row.path,
     title: row.title,
@@ -123,7 +137,7 @@ export function selectNextNote(): NoteMeta | null {
          last_seen ASC
        LIMIT 10`,
     )
-    .all() as any[];
+    .all() as NoteMetaRow[];
   if (candidates.length === 0) return null;
 
   const pick = candidates[Math.floor(Math.random() * candidates.length)];
@@ -149,14 +163,14 @@ export function updateNoteAfterSession(
 
   const meta = db
     .prepare("SELECT * FROM notes_meta WHERE path = ?")
-    .get(path) as any | undefined;
+    .get(path) as NoteMetaRow | undefined;
   if (!meta) return;
 
   const timesShown = meta.times_shown + 1;
   const timesCorrect = meta.times_correct + correct;
   const timesWrong = meta.times_wrong + (scored.length - correct);
-  const cumulativeScore = (meta.cumulative_score || 0) + totalScore;
-  const cumulativeQuestions = (meta.cumulative_questions || 0) + scored.length;
+  const cumulativeScore = meta.cumulative_score + totalScore;
+  const cumulativeQuestions = meta.cumulative_questions + scored.length;
   const score = cumulativeQuestions > 0 ? cumulativeScore / cumulativeQuestions : 0;
 
   db.prepare(
@@ -202,7 +216,7 @@ export function getPendingPrompts(): PendingPrompt[] {
     .prepare(
       "SELECT * FROM pending_prompts WHERE resolved = 0 ORDER BY created_at DESC",
     )
-    .all() as any[];
+    .all() as PendingPromptRow[];
   return rows.map((row) => ({
     id: row.id,
     description: row.description,
@@ -231,7 +245,7 @@ export function getWeakestNotes(): NoteMeta[] {
     .prepare(
       "SELECT * FROM notes_meta ORDER BY times_shown ASC, score ASC LIMIT 5",
     )
-    .all() as any[];
+    .all() as NoteMetaRow[];
   return rows.map((row) => ({
     path: row.path,
     title: row.title,
