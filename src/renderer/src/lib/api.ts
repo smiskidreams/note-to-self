@@ -11,7 +11,4 @@ export type {
   PendingPrompt,
   QuestionResult,
   SessionContext,
-  NoteEdge,
-  GraphNode,
-  GraphData,
 } from "../../../main/types";

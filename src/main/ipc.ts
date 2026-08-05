@@ -16,15 +16,9 @@ import {
   insertPendingPrompt,
   getWeakestNotes,
   abandonSession as dbAbandonSession,
-  getRelatedNotes,
-  upsertEdge,
-  strengthenEdge,
-  getGraphData,
-  getAllNotesMeta,
 } from "./db";
 import {
   pickNote,
-  getStartingDifficulty,
   calculateSessionScore,
   getQuestionCount,
   finalizeSession,
@@ -34,8 +28,6 @@ import {
   evaluateAnswer,
   getGapInsight,
   checkPromptMatch,
-  inferEdges,
-  generateBridgingQuestions,
 } from "./claude-service";
 import type { QuestionResult, SessionContext } from "./types";
 
@@ -224,59 +216,4 @@ export function registerIpcHandlers(): void {
     },
   );
 
-  ipcMain.handle("get-graph-data", () => {
-    return getGraphData();
-  });
-
-  ipcMain.handle("get-related-notes", (_event, notePath: string) => {
-    return getRelatedNotes(notePath);
-  });
-
-  ipcMain.handle("strengthen-edge", (_event, params: { sourcePath: string; targetPath: string; delta: number }) => {
-    strengthenEdge(params.sourcePath, params.targetPath, params.delta);
-  });
-
-  ipcMain.handle(
-    "infer-edges",
-    async (_event, params: { notePath: string; noteTitle: string; noteContent: string }) => {
-      const config = getAppConfig();
-      if (!config.vaultPath) return [];
-
-      const allMeta = getAllNotesMeta();
-      const otherTitles = allMeta
-        .filter((n) => n.path !== params.notePath)
-        .map((n) => n.title);
-
-      const edges = await inferEdges({
-        noteTitle: params.noteTitle,
-        noteContent: params.noteContent,
-        otherTitles,
-      });
-
-      for (const edge of edges) {
-        const target = allMeta.find((n) => n.title === edge.targetTitle);
-        if (target) {
-          upsertEdge(params.notePath, target.path, edge.relationship);
-        }
-      }
-
-      return edges;
-    },
-  );
-
-  ipcMain.handle(
-    "generate-bridging-questions",
-    async (
-      _event,
-      params: {
-        noteATitle: string;
-        noteAContent: string;
-        noteBTitle: string;
-        noteBContent: string;
-        count: number;
-      },
-    ) => {
-      return generateBridgingQuestions(params);
-    },
-  );
 }
