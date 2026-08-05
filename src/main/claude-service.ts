@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { Question, Evaluation, GapInsight, SessionContext, NoteEdge } from "./types";
+import type { Question, Evaluation, GapInsight, SessionContext } from "./types";
 
 let client: Anthropic | null = null;
 
@@ -57,34 +57,6 @@ Output ONLY valid JSON, no markdown fencing.
 
 Response format:
 {"insight":"1-2 sentence observation","homeworkPrompt":"Write a note explaining [topic]","homeworkDescription":"keyword description for matching"}`;
-
-const INFER_EDGES_SYSTEM = `You are analyzing a study note to find how it relates to other notes in a knowledge vault.
-Given one note's content and a list of other note titles, identify which notes are likely related.
-For each relationship found, specify the type:
-- "depends-on": this note requires understanding of the other
-- "extends": this note builds on or deepens the other
-- "contrasts": this note presents an alternative or opposing view
-- "examples": one note provides concrete examples of the other's concepts
-- "related": general topical overlap
-
-Only include relationships you are reasonably confident about. Max 5 edges.
-Output ONLY valid JSON, no markdown fencing.
-
-Response format:
-[{"targetTitle":"Other Note Title","relationship":"depends-on","reason":"brief explanation"}]`;
-
-const BRIDGING_QUESTION_SYSTEM = `You are generating questions that test how two concepts connect.
-Given two study notes, generate questions that require understanding BOTH to answer correctly.
-Focus on:
-- How concept A enables/constrains concept B
-- What would break in B if A were different
-- How A and B combine in practice
-- Contrasts or tensions between them
-
-Output ONLY valid JSON, no markdown fencing.
-
-Response format:
-[{"id":"b1","text":"...","difficulty":"medium","expectedConcepts":["from note A","from note B"],"bridgeType":"how A enables B"}]`;
 
 const MATCH_SYSTEM = `Check if a new note addresses a previously suggested homework prompt.
 Output ONLY valid JSON, no markdown fencing.
@@ -181,52 +153,6 @@ export async function checkPromptMatch(params: {
   const text = extractText(response);
   const result = JSON.parse(text) as { matches: boolean; confidence: number };
   return result.matches && result.confidence > 0.6;
-}
-
-export async function inferEdges(params: {
-  noteTitle: string;
-  noteContent: string;
-  otherTitles: string[];
-}): Promise<{ targetTitle: string; relationship: string; reason: string }[]> {
-  if (params.otherTitles.length === 0) return [];
-
-  const response = await getClient().messages.create({
-    model: process.env["ANTHROPIC_MODEL"] || "bedrock.claude-sonnet-4-6",
-    max_tokens: 512,
-    system: INFER_EDGES_SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: `Analyze this note and find relationships to other notes.\n\nThis note: "${params.noteTitle}"\n---\n${params.noteContent.slice(0, 2000)}\n---\n\nOther notes in the vault:\n${params.otherTitles.map((t) => `- ${t}`).join("\n")}\n\nWhat relationships exist?`,
-      },
-    ],
-  });
-
-  const text = extractText(response);
-  return JSON.parse(text);
-}
-
-export async function generateBridgingQuestions(params: {
-  noteATitle: string;
-  noteAContent: string;
-  noteBTitle: string;
-  noteBContent: string;
-  count: number;
-}): Promise<Question[]> {
-  const response = await getClient().messages.create({
-    model: process.env["ANTHROPIC_MODEL"] || "bedrock.claude-sonnet-4-6",
-    max_tokens: 512,
-    system: BRIDGING_QUESTION_SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: `Generate ${params.count} bridging question(s) connecting these two notes.\n\nNote A: "${params.noteATitle}"\n---\n${params.noteAContent.slice(0, 1500)}\n---\n\nNote B: "${params.noteBTitle}"\n---\n${params.noteBContent.slice(0, 1500)}\n---`,
-      },
-    ],
-  });
-
-  const text = extractText(response);
-  return JSON.parse(text) as Question[];
 }
 
 function extractText(response: Anthropic.Message): string {
