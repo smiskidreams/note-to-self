@@ -6,3 +6,5 @@ dev-data/
 *.db
 .claude/
 .apd-lock.json
+.DS_Store
+.pnpm-store/
