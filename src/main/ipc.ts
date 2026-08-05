@@ -17,8 +17,7 @@ import {
   abandonSession,
 } from "./db";
 import {
-  pickNote,
-  calculateSessionScore,
+  startQuizSession,
   getQuestionCount,
   finalizeSession,
   resolveHomeworkIfPassed,
@@ -27,7 +26,6 @@ import {
   generateQuestions,
   evaluateAnswer,
   getGapInsight,
-  checkPromptMatch,
 } from "./claude-service";
 import type { Note, QuestionResult, SessionContext } from "./types";
 
@@ -213,5 +211,4 @@ export function registerIpcHandlers(): void {
       return { totalScore };
     },
   );
-
 }
