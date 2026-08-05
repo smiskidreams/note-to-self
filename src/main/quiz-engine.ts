@@ -1,4 +1,4 @@
-import { selectNextNote, updateNoteAfterSession, resolvePendingPrompt } from "./db";
+import { selectNextNote, getNoteMeta, updateNoteMeta, resolvePendingPrompt } from "./db";
 import type { Evaluation, NoteMeta, QuestionResult } from "./types";
 
 export function pickNote(): NoteMeta | null {
@@ -34,7 +34,24 @@ export function finalizeSession(
   notePath: string,
   results: QuestionResult[],
 ): void {
-  updateNoteAfterSession(notePath, results);
+  const meta = getNoteMeta(notePath);
+  if (!meta) return;
+
+  const scored = results.filter((r) => r.confident);
+  const correct = scored.filter((r) => r.wasCorrect).length;
+  const sessionScore = scored.reduce((sum, r) => sum + r.score, 0);
+
+  const cumulativeScore = meta.cumulativeScore + sessionScore;
+  const cumulativeQuestions = meta.cumulativeQuestions + scored.length;
+
+  updateNoteMeta(notePath, {
+    timesShown: meta.timesShown + 1,
+    timesCorrect: meta.timesCorrect + correct,
+    timesWrong: meta.timesWrong + (scored.length - correct),
+    score: cumulativeQuestions > 0 ? cumulativeScore / cumulativeQuestions : 0,
+    cumulativeScore,
+    cumulativeQuestions,
+  });
 }
 
 const HOMEWORK_PASS_THRESHOLD = 0.5;

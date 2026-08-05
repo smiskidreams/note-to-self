@@ -112,11 +112,8 @@ export function upsertNoteMeta(path: string, title: string): void {
   ).run(path, title);
 }
 
-export function getAllNotesMeta(): NoteMeta[] {
-  const rows = db
-    .prepare("SELECT * FROM notes_meta ORDER BY score ASC, last_seen ASC")
-    .all() as NoteMetaRow[];
-  return rows.map((row) => ({
+function toNoteMeta(row: NoteMetaRow): NoteMeta {
+  return {
     path: row.path,
     title: row.title,
     timesShown: row.times_shown,
@@ -124,7 +121,16 @@ export function getAllNotesMeta(): NoteMeta[] {
     timesWrong: row.times_wrong,
     lastSeen: row.last_seen,
     score: row.score,
-  }));
+    cumulativeScore: row.cumulative_score,
+    cumulativeQuestions: row.cumulative_questions,
+  };
+}
+
+export function getAllNotesMeta(): NoteMeta[] {
+  const rows = db
+    .prepare("SELECT * FROM notes_meta ORDER BY score ASC, last_seen ASC")
+    .all() as NoteMetaRow[];
+  return rows.map(toNoteMeta);
 }
 
 export function selectNextNote(): NoteMeta | null {
@@ -141,41 +147,40 @@ export function selectNextNote(): NoteMeta | null {
   if (candidates.length === 0) return null;
 
   const pick = candidates[Math.floor(Math.random() * candidates.length)];
-  return {
-    path: pick.path,
-    title: pick.title,
-    timesShown: pick.times_shown,
-    timesCorrect: pick.times_correct,
-    timesWrong: pick.times_wrong,
-    lastSeen: pick.last_seen,
-    score: pick.score,
-  };
+  return toNoteMeta(pick);
 }
 
-export function updateNoteAfterSession(
-  path: string,
-  results: QuestionResult[],
-): void {
-  const scored = results.filter((r) => r.confident);
-  const correct = scored.filter((r) => r.wasCorrect).length;
-  const totalScore = scored.reduce((sum, r) => sum + r.score, 0);
-  const now = new Date().toISOString();
-
-  const meta = db
+export function getNoteMeta(path: string): NoteMeta | null {
+  const row = db
     .prepare("SELECT * FROM notes_meta WHERE path = ?")
     .get(path) as NoteMetaRow | undefined;
-  if (!meta) return;
+  if (!row) return null;
+  return toNoteMeta(row);
+}
 
-  const timesShown = meta.times_shown + 1;
-  const timesCorrect = meta.times_correct + correct;
-  const timesWrong = meta.times_wrong + (scored.length - correct);
-  const cumulativeScore = meta.cumulative_score + totalScore;
-  const cumulativeQuestions = meta.cumulative_questions + scored.length;
-  const score = cumulativeQuestions > 0 ? cumulativeScore / cumulativeQuestions : 0;
+export interface NoteMetaUpdate {
+  timesShown: number;
+  timesCorrect: number;
+  timesWrong: number;
+  score: number;
+  cumulativeScore: number;
+  cumulativeQuestions: number;
+}
 
+export function updateNoteMeta(path: string, update: NoteMetaUpdate): void {
+  const now = new Date().toISOString();
   db.prepare(
     "UPDATE notes_meta SET times_shown = ?, times_correct = ?, times_wrong = ?, last_seen = ?, score = ?, cumulative_score = ?, cumulative_questions = ? WHERE path = ?",
-  ).run(timesShown, timesCorrect, timesWrong, now, score, cumulativeScore, cumulativeQuestions, path);
+  ).run(
+    update.timesShown,
+    update.timesCorrect,
+    update.timesWrong,
+    now,
+    update.score,
+    update.cumulativeScore,
+    update.cumulativeQuestions,
+    path,
+  );
 }
 
 export function createSession(notePath: string): number {
@@ -246,15 +251,7 @@ export function getWeakestNotes(): NoteMeta[] {
       "SELECT * FROM notes_meta ORDER BY times_shown ASC, score ASC LIMIT 5",
     )
     .all() as NoteMetaRow[];
-  return rows.map((row) => ({
-    path: row.path,
-    title: row.title,
-    timesShown: row.times_shown,
-    timesCorrect: row.times_correct,
-    timesWrong: row.times_wrong,
-    lastSeen: row.last_seen,
-    score: row.score,
-  }));
+  return rows.map(toNoteMeta);
 }
 
 export function abandonSession(sessionId: number): void {
