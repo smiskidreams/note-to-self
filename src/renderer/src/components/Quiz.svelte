@@ -83,13 +83,12 @@
     error = null
     try {
       const plainResults = $state.snapshot(results) as QuestionResult[]
-      const scoredResults = plainResults.filter(r => r.confident)
-      const totalScore = scoredResults.reduce((sum, r) => {
-        if (!r.wasCorrect) return sum
-        if (r.difficulty === 'easy') return sum + 1
-        if (r.difficulty === 'medium') return sum + 2
-        return sum + 3
-      }, 0)
+
+      const { totalScore } = await api.finishSession({
+        sessionId: session.sessionId,
+        notePath: session.note.path,
+        results: plainResults
+      })
 
       const insight = await api.getGapInsight({
         sessionContext: {
@@ -98,12 +97,6 @@
           results: plainResults,
           totalScore
         }
-      })
-
-      await api.finishSession({
-        sessionId: session.sessionId,
-        notePath: session.note.path,
-        results: plainResults
       })
 
       onComplete(plainResults, insight)
