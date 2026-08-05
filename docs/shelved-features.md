@@ -36,3 +36,18 @@ Cross-note quiz questions that test understanding of how two concepts connect. G
 **Independent of graph:** Only needs two notes as input. Can be re-added with any UI that lets the user pick two notes (e.g., from a list).
 
 **To restore:** Re-add the prompt + function in claude-service.ts, add an IPC handler, and build a UI for selecting note pairs.
+
+---
+
+## 3. Adaptive Difficulty Progression
+
+Per-note difficulty tracking with mastery gates that promote/demote between easy/medium/hard across sessions.
+
+**What it included:**
+- `getStartingDifficulty(noteMeta)` — chose initial difficulty based on note score
+- `adjustDifficulty(current, wasCorrect)` — stepped difficulty up/down after each answer
+- `Difficulty` type and `DIFFICULTY_ORDER` constant in quiz-engine.ts
+
+**Why shelved:** These functions were never wired in (dead code). The planned design was: medium fail (<60%) → easy, 2 consecutive easy passes (≥80%) → medium, 2 consecutive medium passes (≥60%) → hard. Shelved in favor of simpler score-based interval tiers.
+
+**To restore:** Re-add to quiz-engine.ts. Needs DB columns for `current_difficulty`, `consecutive_easy_passes`, `consecutive_medium_passes` per note. Wire into session start (pick difficulty) and session end (evaluate mastery gate).
