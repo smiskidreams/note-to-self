@@ -56,12 +56,6 @@ Output ONLY valid JSON, no markdown fencing.
 Response format:
 {"insight":"1-2 sentence observation","homeworkPrompt":"Write a note explaining [topic]","homeworkDescription":"keyword description for matching"}`;
 
-const MATCH_SYSTEM = `Check if a new note addresses a previously suggested homework prompt.
-Output ONLY valid JSON, no markdown fencing.
-
-Response format:
-{"matches":true,"confidence":0.85}`;
-
 export async function generateQuestions(params: {
   noteContent: string;
   noteTitle: string;
@@ -129,28 +123,6 @@ export async function getGapInsight(
 
   const text = extractText(response);
   return parseJson<GapInsight>(text, "getGapInsight");
-}
-
-export async function checkPromptMatch(params: {
-  homeworkDescription: string;
-  noteTitle: string;
-  noteExcerpt: string;
-}): Promise<boolean> {
-  const response = await getClient().messages.create({
-    model: process.env["ANTHROPIC_MODEL"] || "bedrock.claude-sonnet-4-6",
-    max_tokens: 128,
-    system: MATCH_SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: `Homework prompt: "${params.homeworkDescription}"\nNew note title: "${params.noteTitle}"\nNew note content (first 500 chars): "${params.noteExcerpt}"\n\nDoes this note address the homework prompt?`,
-      },
-    ],
-  });
-
-  const text = extractText(response);
-  const result = parseJson<{ matches: boolean; confidence: number }>(text, "checkPromptMatch");
-  return result.matches && result.confidence > 0.6;
 }
 
 function extractText(response: Anthropic.Message): string {

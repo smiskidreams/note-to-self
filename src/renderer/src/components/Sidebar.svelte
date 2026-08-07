@@ -8,7 +8,6 @@
 
   const items = [
     { id: 'home', label: 'Home', icon: '⌂' },
-    { id: 'homework', label: 'Homework', icon: '☑' },
     { id: 'settings', label: 'Settings', icon: '⚙' },
   ]
 </script>

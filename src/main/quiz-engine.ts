@@ -1,10 +1,71 @@
-import { selectNextNote, getNoteMeta, updateNoteMeta, resolvePendingPrompt } from "./db";
-import type { Evaluation, NoteMeta, QuestionResult } from "./types";
+import { getAllNotesMeta, getNoteMeta, updateNoteMeta } from "./db";
+import type { DueNote, NoteMeta, QuestionResult } from "./types";
+
+const INITIAL_INTERVALS = [1, 3, 5, 7];
+const BASE_INTERVAL = 14;
+const MAX_NEW_PER_DAY = 5;
+
+function getDueDate(note: NoteMeta): Date {
+  if (!note.lastSeen) return new Date(0);
+
+  const lastSeen = new Date(note.lastSeen);
+  let intervalDays: number;
+
+  if (note.timesShown <= INITIAL_INTERVALS.length) {
+    intervalDays = INITIAL_INTERVALS[note.timesShown - 1];
+  } else {
+    intervalDays = Math.round(BASE_INTERVAL * note.score * note.score);
+    if (intervalDays < 1) intervalDays = 1;
+  }
+
+  const due = new Date(lastSeen);
+  due.setDate(due.getDate() + intervalDays);
+  return due;
+}
+
+export function getNotesForToday(): DueNote[] {
+  const allNotes = getAllNotesMeta();
+  const now = new Date();
+  const oneDayMs = 24 * 60 * 60 * 1000;
+
+  const returning: DueNote[] = [];
+  const newNotes: DueNote[] = [];
+
+  for (const note of allNotes) {
+    if (note.lastSeen) {
+      const dueDate = getDueDate(note);
+      if (dueDate <= now) {
+        const overdue = now.getTime() - dueDate.getTime() > oneDayMs;
+        returning.push({
+          ...note,
+          dueDate: dueDate.toISOString(),
+          status: overdue ? "overdue" : "due",
+        });
+      }
+    } else {
+      newNotes.push({
+        ...note,
+        dueDate: new Date(0).toISOString(),
+        status: "new",
+      });
+    }
+  }
+
+  newNotes.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const cappedNew = newNotes.slice(0, MAX_NEW_PER_DAY);
+
+  returning.sort((a, b) => {
+    if (a.status === "overdue" && b.status !== "overdue") return -1;
+    if (b.status === "overdue" && a.status !== "overdue") return 1;
+    return a.dueDate.localeCompare(b.dueDate);
+  });
+
+  return [...returning, ...cappedNew];
+}
 
 export function pickNote(): NoteMeta | null {
-  const candidates = getNoteCandidates(10);
-  if (candidates.length === 0) return null;
-  return candidates[Math.floor(Math.random() * candidates.length)];
+  const today = getNotesForToday();
+  return today.length > 0 ? today[0] : null;
 }
 
 export function getQuestionCount(wordCount: number): number {
@@ -32,73 +93,7 @@ export function calculateSessionScore(results: QuestionResult[]): number {
     }, 0);
 }
 
-export async function startQuizSession(notePath?: string): Promise<SessionStart> {
-  const config = getAppConfig();
-  if (!config.vaultPath) throw new Error("No vault path configured");
-
-  if (notePath) {
-    const note = parseNote(notePath);
-    if (!note) throw new Error("Could not read note file");
-    upsertNoteMeta(note.path, note.title);
-    const sessionId = createSession(note.path);
-    return { sessionId, note, isFromPrompt: false, reminder: null };
-  }
-
-  const pendingPrompts = getPendingPrompts();
-  let reminder: string | null = null;
-  let isFromPrompt = false;
-
-  if (pendingPrompts.length > 0) {
-    const prompt = pendingPrompts[0];
-    const notes = scanVault(config.vaultPath);
-
-    for (const note of notes) {
-      upsertNoteMeta(note.path, note.title);
-    }
-
-    const newNotes = notes.filter((n) => {
-      const timeSincePrompt = new Date(
-        (n.frontmatter?.["last_quizzed"] as string) || "1970-01-01",
-      );
-      const promptTime = new Date(prompt.createdAt);
-      return timeSincePrompt < promptTime || !n.frontmatter?.["last_quizzed"];
-    });
-
-    for (const note of newNotes) {
-      const excerpt = note.content.slice(0, 500);
-      const matches = await checkPromptMatch({
-        homeworkDescription: prompt.homeworkDescription,
-        noteTitle: note.title,
-        noteExcerpt: excerpt,
-      });
-
-      if (matches) {
-        resolvePendingPrompt(prompt.id);
-        const sessionId = createSession(note.path);
-        return { sessionId, note, isFromPrompt: true, reminder: null };
-      }
-    }
-
-    reminder = `Pending homework: ${prompt.description}`;
-  } else {
-    const notes = scanVault(config.vaultPath);
-    for (const note of notes) {
-      upsertNoteMeta(note.path, note.title);
-    }
-  }
-
-  const noteMeta = pickNote();
-  if (!noteMeta) throw new Error("No notes found in vault");
-
-  const note = parseNote(noteMeta.path);
-  if (!note) throw new Error("Could not read note file");
-
-  const sessionId = createSession(note.path);
-  return { sessionId, note, isFromPrompt, reminder };
-}
-
 export function finalizeSession(
-  sessionId: number,
   notePath: string,
   results: QuestionResult[],
 ): void {
@@ -120,17 +115,4 @@ export function finalizeSession(
     cumulativeScore,
     cumulativeQuestions,
   });
-}
-
-const HOMEWORK_PASS_THRESHOLD = 0.5;
-
-export function resolveHomeworkIfPassed(
-  promptId: number,
-  evaluation: Evaluation,
-): { resolved: boolean } {
-  const resolved = evaluation.score >= HOMEWORK_PASS_THRESHOLD;
-  if (resolved) {
-    resolvePendingPrompt(promptId);
-  }
-  return { resolved };
 }

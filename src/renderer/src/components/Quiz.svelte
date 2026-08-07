@@ -124,9 +124,6 @@
   <div class="note-title">
     <span class="label">Quizzing on:</span>
     <span class="title">{session.note.title}</span>
-    {#if session.isFromPrompt}
-      <span class="badge">Homework</span>
-    {/if}
   </div>
 
   <div class="quiz-actions">
@@ -183,15 +180,6 @@
 
   .title {
     font-weight: 600;
-  }
-
-  .badge {
-    font-size: 0.7rem;
-    background: #dbeafe;
-    color: #1e40af;
-    padding: 0.15rem 0.4rem;
-    border-radius: 4px;
-    font-weight: 500;
   }
 
   .loading {

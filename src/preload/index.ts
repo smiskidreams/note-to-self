@@ -6,17 +6,9 @@ const electronAPI = {
   setVaultPath: (path: string) => ipcRenderer.invoke("set-vault-path", path),
   selectFolder: () => ipcRenderer.invoke("select-folder"),
 
-  checkPendingPrompts: () => ipcRenderer.invoke("check-pending-prompts"),
-  resolvePendingPrompt: (id: number) =>
-    ipcRenderer.invoke("resolve-pending-prompt", id),
-  getWeakestNotes: () => ipcRenderer.invoke("get-weakest-notes"),
+  getNotesForToday: () => ipcRenderer.invoke("get-notes-for-today"),
   abandonSession: (sessionId: number) =>
     ipcRenderer.invoke("abandon-session", sessionId),
-  evaluateHomework: (params: {
-    promptId: number;
-    homeworkDescription: string;
-    answer: string;
-  }) => ipcRenderer.invoke("evaluate-homework", params),
 
   startSession: (notePath?: string) => ipcRenderer.invoke("start-session", notePath),
   generateQuestions: (params: { noteContent: string; difficulty: string }) =>

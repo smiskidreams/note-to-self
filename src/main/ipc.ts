@@ -10,17 +10,14 @@ import {
   createSession,
   finishSession,
   insertQuestionHistory,
-  getPendingPrompts,
-  resolvePendingPrompt,
-  insertPendingPrompt,
-  getWeakestNotes,
   abandonSession,
 } from "./db";
 import {
-  startQuizSession,
+  pickNote,
   getQuestionCount,
+  calculateSessionScore,
   finalizeSession,
-  resolveHomeworkIfPassed,
+  getNotesForToday,
 } from "./quiz-engine";
 import {
   generateQuestions,
@@ -57,83 +54,25 @@ export function registerIpcHandlers(): void {
     return result.filePaths[0];
   });
 
-  ipcMain.handle("check-pending-prompts", () => {
-    return getPendingPrompts();
-  });
-
-  ipcMain.handle("resolve-pending-prompt", (_event, id: number) => {
-    resolvePendingPrompt(id);
-  });
-
-  ipcMain.handle("get-weakest-notes", () => {
-    return getWeakestNotes();
+  ipcMain.handle("get-notes-for-today", () => {
+    return getNotesForToday();
   });
 
   ipcMain.handle("abandon-session", (_event, sessionId: number) => {
     abandonSession(sessionId);
   });
 
-  ipcMain.handle(
-    "evaluate-homework",
-    async (
-      _event,
-      params: { promptId: number; homeworkDescription: string; answer: string },
-    ) => {
-      const evaluation = await evaluateAnswer({
-        question: params.homeworkDescription,
-        userAnswer: params.answer,
-        noteContent: params.homeworkDescription,
-      });
-      const { resolved } = resolveHomeworkIfPassed(params.promptId, evaluation);
-      return { ...evaluation, resolved };
-    },
-  );
-
   ipcMain.handle("start-session", async (_event, notePath?: string) => {
     const config = getAppConfig();
     if (!config.vaultPath) throw new Error("No vault path configured");
+
+    syncVault(config.vaultPath);
 
     if (notePath) {
       const note = parseNote(notePath);
       if (!note) throw new Error("Could not read note file");
       const sessionId = createSession(note.path);
-      return { sessionId, note, isFromPrompt: false, reminder: null };
-    }
-
-    const pendingPrompts = getPendingPrompts();
-    let reminder: string | null = null;
-    let isFromPrompt = false;
-
-    if (pendingPrompts.length > 0) {
-      const prompt = pendingPrompts[0];
-      const notes = syncVault(config.vaultPath);
-
-      const newNotes = notes.filter((n) => {
-        const timeSincePrompt = new Date(
-          (n.frontmatter?.["last_quizzed"] as string) || "1970-01-01",
-        );
-        const promptTime = new Date(prompt.createdAt);
-        return timeSincePrompt < promptTime || !n.frontmatter?.["last_quizzed"];
-      });
-
-      for (const note of newNotes) {
-        const excerpt = note.content.slice(0, 500);
-        const matches = await checkPromptMatch({
-          homeworkDescription: prompt.homeworkDescription,
-          noteTitle: note.title,
-          noteExcerpt: excerpt,
-        });
-
-        if (matches) {
-          resolvePendingPrompt(prompt.id);
-          const sessionId = createSession(note.path);
-          return { sessionId, note, isFromPrompt: true, reminder: null };
-        }
-      }
-
-      reminder = `Pending homework: ${prompt.description}`;
-    } else {
-      syncVault(config.vaultPath);
+      return { sessionId, note };
     }
 
     const noteMeta = pickNote();
@@ -143,7 +82,7 @@ export function registerIpcHandlers(): void {
     if (!note) throw new Error("Could not read note file");
 
     const sessionId = createSession(note.path);
-    return { sessionId, note, isFromPrompt, reminder };
+    return { sessionId, note };
   });
 
   ipcMain.handle(
@@ -180,9 +119,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     "get-gap-insight",
     async (_event, params: { sessionContext: SessionContext }) => {
-      const insight = await getGapInsight(params.sessionContext);
-      insertPendingPrompt(insight.homeworkPrompt, insight.homeworkDescription);
-      return insight;
+      return getGapInsight(params.sessionContext);
     },
   );
 

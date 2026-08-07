@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { app } from "electron";
 import { join } from "node:path";
-import type { NoteMeta, PendingPrompt, QuestionResult } from "./types";
+import type { NoteMeta, QuestionResult } from "./types";
 
 interface NoteMetaRow {
   path: string;
@@ -13,14 +13,7 @@ interface NoteMetaRow {
   score: number;
   cumulative_score: number;
   cumulative_questions: number;
-}
-
-interface PendingPromptRow {
-  id: number;
-  description: string;
-  homework_description: string;
   created_at: string;
-  resolved: number;
 }
 
 interface ColumnInfoRow {
@@ -47,7 +40,8 @@ function runMigrations(): void {
       last_seen TEXT,
       score REAL DEFAULT 0.0,
       cumulative_score REAL DEFAULT 0.0,
-      cumulative_questions INTEGER DEFAULT 0
+      cumulative_questions INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS question_history (
@@ -89,6 +83,11 @@ function runMigrations(): void {
       ALTER TABLE notes_meta ADD COLUMN cumulative_questions INTEGER DEFAULT 0;
     `);
   }
+  if (!columns.some((c) => c.name === "created_at")) {
+    const now = new Date().toISOString();
+    db.exec(`ALTER TABLE notes_meta ADD COLUMN created_at TEXT NOT NULL DEFAULT ''`);
+    db.prepare(`UPDATE notes_meta SET created_at = ? WHERE created_at = ''`).run(now);
+  }
 }
 
 export function getConfig(key: string): string | null {
@@ -106,10 +105,11 @@ export function setConfig(key: string, value: string): void {
 }
 
 export function upsertNoteMeta(path: string, title: string): void {
+  const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO notes_meta (path, title) VALUES (?, ?)
+    `INSERT INTO notes_meta (path, title, created_at) VALUES (?, ?, ?)
      ON CONFLICT(path) DO UPDATE SET title = excluded.title`,
-  ).run(path, title);
+  ).run(path, title, now);
 }
 
 function toNoteMeta(row: NoteMetaRow): NoteMeta {
@@ -123,6 +123,7 @@ function toNoteMeta(row: NoteMetaRow): NoteMeta {
     score: row.score,
     cumulativeScore: row.cumulative_score,
     cumulativeQuestions: row.cumulative_questions,
+    createdAt: row.created_at,
   };
 }
 
@@ -131,23 +132,6 @@ export function getAllNotesMeta(): NoteMeta[] {
     .prepare("SELECT * FROM notes_meta ORDER BY score ASC, last_seen ASC")
     .all() as NoteMetaRow[];
   return rows.map(toNoteMeta);
-}
-
-export function getNoteCandidates(limit: number = 10): NoteMeta[] {
-  const rows = db
-    .prepare(
-      `SELECT * FROM notes_meta
-       ORDER BY
-         CASE WHEN last_seen IS NULL THEN 0 ELSE 1 END,
-         score ASC,
-         last_seen ASC
-       LIMIT ?`,
-    )
-    .all() as NoteMetaRow[];
-  if (candidates.length === 0) return null;
-
-  const pick = candidates[Math.floor(Math.random() * candidates.length)];
-  return toNoteMeta(pick);
 }
 
 export function getNoteMeta(path: string): NoteMeta | null {
@@ -214,44 +198,6 @@ export function insertQuestionHistory(
     result.gapIdentified,
     now,
   );
-}
-
-export function getPendingPrompts(): PendingPrompt[] {
-  const rows = db
-    .prepare(
-      "SELECT * FROM pending_prompts WHERE resolved = 0 ORDER BY created_at DESC",
-    )
-    .all() as PendingPromptRow[];
-  return rows.map((row) => ({
-    id: row.id,
-    description: row.description,
-    homeworkDescription: row.homework_description,
-    createdAt: row.created_at,
-    resolved: Boolean(row.resolved),
-  }));
-}
-
-export function insertPendingPrompt(
-  description: string,
-  homeworkDescription: string,
-): void {
-  const now = new Date().toISOString();
-  db.prepare(
-    "INSERT INTO pending_prompts (description, homework_description, created_at) VALUES (?, ?, ?)",
-  ).run(description, homeworkDescription, now);
-}
-
-export function resolvePendingPrompt(id: number): void {
-  db.prepare("UPDATE pending_prompts SET resolved = 1 WHERE id = ?").run(id);
-}
-
-export function getWeakestNotes(): NoteMeta[] {
-  const rows = db
-    .prepare(
-      "SELECT * FROM notes_meta ORDER BY times_shown ASC, score ASC LIMIT 5",
-    )
-    .all() as NoteMetaRow[];
-  return rows.map(toNoteMeta);
 }
 
 export function abandonSession(sessionId: number): void {

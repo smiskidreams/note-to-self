@@ -16,6 +16,12 @@ export interface NoteMeta {
   score: number;
   cumulativeScore: number;
   cumulativeQuestions: number;
+  createdAt: string;
+}
+
+export interface DueNote extends NoteMeta {
+  dueDate: string;
+  status: "new" | "due" | "overdue";
 }
 
 export interface Question {
@@ -40,19 +46,9 @@ export interface GapInsight {
   homeworkDescription: string;
 }
 
-export interface PendingPrompt {
-  id: number;
-  description: string;
-  homeworkDescription: string;
-  createdAt: string;
-  resolved: boolean;
-}
-
 export interface SessionStart {
   sessionId: number;
   note: Note;
-  isFromPrompt: boolean;
-  reminder: string | null;
 }
 
 export interface QuestionResult {

@@ -2,13 +2,12 @@
   import Sidebar from './components/Sidebar.svelte'
   import Setup from './components/Setup.svelte'
   import Home from './components/Home.svelte'
-  import Homework from './components/Homework.svelte'
   import Quiz from './components/Quiz.svelte'
   import Results from './components/Results.svelte'
   import { api } from './lib/api'
   import type { SessionStart, QuestionResult, GapInsight } from '../../main/types'
 
-  type View = 'loading' | 'setup' | 'home' | 'homework' | 'quiz' | 'results'
+  type View = 'loading' | 'setup' | 'home' | 'quiz' | 'results'
 
   let view: View = $state('loading')
   let session: SessionStart | null = $state(null)
@@ -47,12 +46,6 @@
       results = []
       gapInsight = null
       view = 'home'
-    } else if (target === 'homework') {
-      if (view === 'quiz' && session) {
-        await api.abandonSession(session.sessionId)
-        session = null
-      }
-      view = 'homework'
     } else if (target === 'settings') {
       view = 'setup'
     }
@@ -108,8 +101,6 @@
     <Setup onComplete={handleSetupComplete} />
   {:else if view === 'home'}
     <Home onStartQuiz={handleStartQuiz} />
-  {:else if view === 'homework'}
-    <Homework onBack={() => view = 'home'} />
   {:else if view === 'quiz' && session}
     <Quiz {session} onComplete={handleQuizComplete} onQuit={handleQuit} />
   {:else if view === 'results' && gapInsight}
