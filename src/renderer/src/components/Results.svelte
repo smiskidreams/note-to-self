@@ -49,10 +49,9 @@
     <p>{gapInsight.insight}</p>
   </div>
 
-  <div class="homework">
-    <h3>Homework</h3>
-    <p class="homework-prompt">{gapInsight.homeworkPrompt}</p>
-    <p class="homework-note">I'll check for this note next session.</p>
+  <div class="suggestion">
+    <h3>Suggestion</h3>
+    <p class="suggestion-prompt">{gapInsight.homeworkPrompt}</p>
   </div>
 
   <div class="question-recap">
@@ -119,23 +118,17 @@
     line-height: 1.6;
   }
 
-  .homework {
+  .suggestion {
     background: #f0fdf4;
     border: 1px solid #bbf7d0;
     border-radius: 8px;
     padding: 1rem;
   }
 
-  .homework-prompt {
+  .suggestion-prompt {
     font-weight: 500;
     color: #166534;
     line-height: 1.5;
-  }
-
-  .homework-note {
-    font-size: 0.8rem;
-    color: #666;
-    margin-top: 0.5rem;
   }
 
   .question-recap {

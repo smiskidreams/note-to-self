@@ -8,7 +8,6 @@ export type {
   Question,
   Evaluation,
   GapInsight,
-  PendingPrompt,
   QuestionResult,
   SessionContext,
 } from "../../../main/types";
