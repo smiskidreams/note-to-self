@@ -13,6 +13,7 @@ interface NoteMetaRow {
   score: number;
   cumulative_score: number;
   cumulative_questions: number;
+  created_at: string;
 }
 
 interface ColumnInfoRow {
@@ -39,7 +40,8 @@ function runMigrations(): void {
       last_seen TEXT,
       score REAL DEFAULT 0.0,
       cumulative_score REAL DEFAULT 0.0,
-      cumulative_questions INTEGER DEFAULT 0
+      cumulative_questions INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS question_history (
@@ -81,6 +83,11 @@ function runMigrations(): void {
       ALTER TABLE notes_meta ADD COLUMN cumulative_questions INTEGER DEFAULT 0;
     `);
   }
+  if (!columns.some((c) => c.name === "created_at")) {
+    const now = new Date().toISOString();
+    db.exec(`ALTER TABLE notes_meta ADD COLUMN created_at TEXT NOT NULL DEFAULT ''`);
+    db.prepare(`UPDATE notes_meta SET created_at = ? WHERE created_at = ''`).run(now);
+  }
 }
 
 export function getConfig(key: string): string | null {
@@ -98,10 +105,11 @@ export function setConfig(key: string, value: string): void {
 }
 
 export function upsertNoteMeta(path: string, title: string): void {
+  const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO notes_meta (path, title) VALUES (?, ?)
+    `INSERT INTO notes_meta (path, title, created_at) VALUES (?, ?, ?)
      ON CONFLICT(path) DO UPDATE SET title = excluded.title`,
-  ).run(path, title);
+  ).run(path, title, now);
 }
 
 function toNoteMeta(row: NoteMetaRow): NoteMeta {
@@ -115,6 +123,7 @@ function toNoteMeta(row: NoteMetaRow): NoteMeta {
     score: row.score,
     cumulativeScore: row.cumulative_score,
     cumulativeQuestions: row.cumulative_questions,
+    createdAt: row.created_at,
   };
 }
 
@@ -203,15 +212,6 @@ export function insertQuestionHistory(
     result.gapIdentified,
     now,
   );
-}
-
-export function getWeakestNotes(): NoteMeta[] {
-  const rows = db
-    .prepare(
-      "SELECT * FROM notes_meta ORDER BY times_shown ASC, score ASC LIMIT 5",
-    )
-    .all() as NoteMetaRow[];
-  return rows.map(toNoteMeta);
 }
 
 export function abandonSession(sessionId: number): void {

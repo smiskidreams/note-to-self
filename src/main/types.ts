@@ -16,6 +16,12 @@ export interface NoteMeta {
   score: number;
   cumulativeScore: number;
   cumulativeQuestions: number;
+  createdAt: string;
+}
+
+export interface DueNote extends NoteMeta {
+  dueDate: string;
+  status: "new" | "due" | "overdue";
 }
 
 export interface Question {
