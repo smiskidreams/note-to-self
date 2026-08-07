@@ -51,10 +51,11 @@ function createWindow(): void {
   }
 }
 
-await app.whenReady();
-await initializeDatabase();
-registerIpcHandlers();
-createWindow();
+app.whenReady().then(async () => {
+  await initializeDatabase();
+  registerIpcHandlers();
+  createWindow();
+});
 
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
