@@ -10,7 +10,6 @@ import {
   createSession,
   finishSession,
   insertQuestionHistory,
-  getWeakestNotes,
   abandonSession,
 } from "./db";
 import {
@@ -18,6 +17,7 @@ import {
   getQuestionCount,
   calculateSessionScore,
   finalizeSession,
+  getNotesForToday,
 } from "./quiz-engine";
 import {
   generateQuestions,
@@ -54,8 +54,8 @@ export function registerIpcHandlers(): void {
     return result.filePaths[0];
   });
 
-  ipcMain.handle("get-weakest-notes", () => {
-    return getWeakestNotes();
+  ipcMain.handle("get-notes-for-today", () => {
+    return getNotesForToday();
   });
 
   ipcMain.handle("abandon-session", (_event, sessionId: number) => {

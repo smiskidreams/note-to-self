@@ -6,7 +6,7 @@ const electronAPI = {
   setVaultPath: (path: string) => ipcRenderer.invoke("set-vault-path", path),
   selectFolder: () => ipcRenderer.invoke("select-folder"),
 
-  getWeakestNotes: () => ipcRenderer.invoke("get-weakest-notes"),
+  getNotesForToday: () => ipcRenderer.invoke("get-notes-for-today"),
   abandonSession: (sessionId: number) =>
     ipcRenderer.invoke("abandon-session", sessionId),
 

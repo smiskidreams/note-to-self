@@ -134,20 +134,6 @@ export function getAllNotesMeta(): NoteMeta[] {
   return rows.map(toNoteMeta);
 }
 
-export function getNoteCandidates(limit: number = 10): NoteMeta[] {
-  const rows = db
-    .prepare(
-      `SELECT * FROM notes_meta
-       ORDER BY
-         CASE WHEN last_seen IS NULL THEN 0 ELSE 1 END,
-         score ASC,
-         last_seen ASC
-       LIMIT ?`,
-    )
-    .all(limit) as NoteMetaRow[];
-  return rows.map(toNoteMeta);
-}
-
 export function getNoteMeta(path: string): NoteMeta | null {
   const row = db
     .prepare("SELECT * FROM notes_meta WHERE path = ?")

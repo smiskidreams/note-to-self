@@ -4,6 +4,7 @@ export const api: ElectronAPI = window.electronAPI;
 
 export type {
   AppConfig,
+  DueNote,
   SessionStart,
   Question,
   Evaluation,
