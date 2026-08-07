@@ -94,6 +94,7 @@ export function calculateSessionScore(results: QuestionResult[]): number {
 }
 
 export function finalizeSession(
+  sessionId: number,
   notePath: string,
   results: QuestionResult[],
 ): void {

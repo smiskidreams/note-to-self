@@ -20,6 +20,30 @@ interface ColumnInfoRow {
   name: string;
 }
 
+interface NoteMetaRow {
+  path: string;
+  title: string;
+  times_shown: number;
+  times_correct: number;
+  times_wrong: number;
+  last_seen: string | null;
+  score: number;
+  cumulative_score: number;
+  cumulative_questions: number;
+}
+
+interface PendingPromptRow {
+  id: number;
+  description: string;
+  homework_description: string;
+  created_at: string;
+  resolved: number;
+}
+
+interface ColumnInfoRow {
+  name: string;
+}
+
 let db: InstanceType<typeof Database>;
 
 export async function initializeDatabase(): Promise<void> {
