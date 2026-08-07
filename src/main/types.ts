@@ -40,19 +40,9 @@ export interface GapInsight {
   homeworkDescription: string;
 }
 
-export interface PendingPrompt {
-  id: number;
-  description: string;
-  homeworkDescription: string;
-  createdAt: string;
-  resolved: boolean;
-}
-
 export interface SessionStart {
   sessionId: number;
   note: Note;
-  isFromPrompt: boolean;
-  reminder: string | null;
 }
 
 export interface QuestionResult {

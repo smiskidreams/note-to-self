@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { app } from "electron";
 import { join } from "node:path";
-import type { NoteMeta, PendingPrompt, QuestionResult } from "./types";
+import type { NoteMeta, QuestionResult } from "./types";
 
 interface NoteMetaRow {
   path: string;
@@ -13,14 +13,6 @@ interface NoteMetaRow {
   score: number;
   cumulative_score: number;
   cumulative_questions: number;
-}
-
-interface PendingPromptRow {
-  id: number;
-  description: string;
-  homework_description: string;
-  created_at: string;
-  resolved: number;
 }
 
 interface ColumnInfoRow {
@@ -143,11 +135,8 @@ export function getNoteCandidates(limit: number = 10): NoteMeta[] {
          last_seen ASC
        LIMIT ?`,
     )
-    .all() as NoteMetaRow[];
-  if (candidates.length === 0) return null;
-
-  const pick = candidates[Math.floor(Math.random() * candidates.length)];
-  return toNoteMeta(pick);
+    .all(limit) as NoteMetaRow[];
+  return rows.map(toNoteMeta);
 }
 
 export function getNoteMeta(path: string): NoteMeta | null {
@@ -214,35 +203,6 @@ export function insertQuestionHistory(
     result.gapIdentified,
     now,
   );
-}
-
-export function getPendingPrompts(): PendingPrompt[] {
-  const rows = db
-    .prepare(
-      "SELECT * FROM pending_prompts WHERE resolved = 0 ORDER BY created_at DESC",
-    )
-    .all() as PendingPromptRow[];
-  return rows.map((row) => ({
-    id: row.id,
-    description: row.description,
-    homeworkDescription: row.homework_description,
-    createdAt: row.created_at,
-    resolved: Boolean(row.resolved),
-  }));
-}
-
-export function insertPendingPrompt(
-  description: string,
-  homeworkDescription: string,
-): void {
-  const now = new Date().toISOString();
-  db.prepare(
-    "INSERT INTO pending_prompts (description, homework_description, created_at) VALUES (?, ?, ?)",
-  ).run(description, homeworkDescription, now);
-}
-
-export function resolvePendingPrompt(id: number): void {
-  db.prepare("UPDATE pending_prompts SET resolved = 1 WHERE id = ?").run(id);
 }
 
 export function getWeakestNotes(): NoteMeta[] {
